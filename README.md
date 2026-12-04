@@ -1,35 +1,146 @@
 # Kutu
 
-**One free, open-source app to download and convert your media. No ads, no accounts, no "upgrade for 1080p".**
+**A free media toolbox for Windows.** Download videos and audio from YouTube, Instagram, TikTok and 1000+ other sites. Cut them, shrink them to any size, convert them, turn them into GIFs. No ads, no malware, no 1080p behind a paywall.
 
-Paste a link → **Video (MP4)** or **Audio (MP3)**. Drop a file → pick a format. That's it.
+**[Download Kutu for Windows](https://github.com/MMT-ElectriX/kutu/releases/latest)** · [Report a problem](https://github.com/MMT-ElectriX/kutu/issues) · [Support Kutu](https://buymeacoffee.com/)
+<!-- TODO before launch: replace the Support link with the real Buy Me a Coffee page (same as SUPPORT_URL in kutu_app/__init__.py) -->
 
-| 2025 | 2026 |
-|---|---|
-| ![Kutu 2025](docs/kutu_2025.png) | ![Kutu 2026](docs/kutu_2026.png) |
+![Kutu's home screen: Download video, Download audio, Convert a file, and a list of recent jobs](docs/home.png)
+
+Kutu means "box" in Turkish. It's one small app for the media chores that usually send you to five different websites, each with its own ads, limits and fake download buttons.
 
 ## What it does
-- **Home screen** with four big actions and your recent history underneath.
-- **Download video** at the best quality the site offers, up to 4K, with no paywall. Paste a link and Kutu shows the **title, thumbnail and size of every available quality** before you download.
-- **Formats**: MP4, MKV or MOV for video; MP3, M4A, WAV, FLAC or Opus for audio.
-- **Edit-friendly mode** (on by default): the video opens in Premiere, CapCut, Vegas, DaVinci, etc. YouTube only serves 1440p and 4K as VP9/AV1, so Kutu re-encodes those to H.264 at the *same* resolution instead of quietly dropping you to 1080p.
-- **Speed**: 0.5× to 2× for downloads and conversions. Audio keeps its pitch.
-- **Convert files**: images (PNG / JPG / WEBP) and video/audio.
-- **Never overwrites**: files are named like `Title [1080p, 2x].mp4`, and identical names get ` (2)`.
-- **History** with thumbnails, settings, date, failures and the full log of every job.
-- **Helpers handled for you**: on first run Kutu downloads yt-dlp, FFmpeg and Deno from their official sources and keeps them updated.
-- **In your language**: English, Türkçe, Español, Português, Français, Русский. Want yours? See [TRANSLATING.md](TRANSLATING.md).
-- Drag and drop files or links onto the window.
 
-## Run
-- **Easiest:** double-click `Kutu.bat`. The first run sets up Python packages in `%LOCALAPPDATA%\Kutu` (needs Python 3.10+); after that it opens instantly. If setup fails, everything it tried is in `setup_log.txt`.
-- **Standalone exe:** run `build_exe.bat` → `dist\Kutu\Kutu.exe`.
+### Download from a link
 
-Files go to `Downloads\Kutu` (click the path at the bottom to change it).
+Paste a link and Kutu shows the title, the thumbnail, the length and the size of every quality before anything downloads.
 
-## Notes
-- If downloads from a site suddenly break, click **Check for updates**. Sites change things; yt-dlp keeps up.
-- Only download content you have the right to use.
+- **Video** as MP4, MKV or MOV, up to the best quality the site offers, 4K included.
+- **Audio** as MP3, M4A, WAV, FLAC or Opus.
+- **Playlists**: tick the videos you want and get them in one go.
+- **Edit-friendly by default.** Videos come out as H.264 with AAC audio, so they open in Premiere, CapCut, DaVinci Resolve and Vegas. YouTube only sends 1440p and 4K as VP9 or AV1, so Kutu converts those to H.264 at the same resolution instead of quietly giving you 1080p.
+
+### Download only the part you need
+
+Type a start and an end, like `1:10` to `3:10`. When the site allows it, Kutu only downloads that part instead of the whole video, and the cut lands on the times you typed.
+
+### Shrink to fit a size
+
+Pick 10, 20 (Discord), 25 (Gmail) or 50 MB, or type your own. Kutu works out the best quality that fits and only lowers the resolution when it has to. It tells you the plan before you start, and if something is already small enough, it leaves it alone.
+
+![The Download page: a video preview, quality, format, speed and size options, and a cut from 1:10 to 3:10](docs/download.png)
+
+### Convert your files
+
+Drop in up to 10 files at once and pick a format for each one.
+
+- **Images:** PNG, JPG, WEBP
+- **Video:** MP4, MKV, MOV, GIF
+- **Audio:** MP3, M4A, WAV, FLAC, Opus
+
+Cutting and shrinking work here too, and you can change the speed from 0.5× to 2× (the audio keeps its pitch).
+
+![The Convert page: three files going to GIF, MP3 and WEBP, with the video cut to four seconds](docs/convert.png)
+
+### The small things
+
+- Converts faster with your graphics card (NVIDIA, AMD or Intel) and falls back to the processor when it can't.
+- Keeps a history of everything you downloaded or converted, with thumbnails. Open any file, copy its link or path, or see the full log.
+- Never overwrites a file. Names look like `Title [1080p].mp4`, and repeats get ` (2)`.
+- Lives in the system tray if you want, and tells you when a long job is done.
+- Speaks English, Türkçe, Español, Português, Français and Русский.
+- Works entirely from the keyboard too and with screen readers.
+- Updates itself with one click. yt-dlp and FFmpeg, the tools doing the heavy lifting, update on their own.
+- Uninstalling removes everything Kutu created. Your downloads stay where they are.
+
+## Install
+
+1. Open the [latest release](https://github.com/MMT-ElectriX/kutu/releases/latest) and download `Kutu-Setup-<version>.exe`.
+2. Run it. It doesn't need admin rights. Accept the Responsible use page, choose whether you want a desktop shortcut, and you're done.
+3. On first start, Kutu downloads its helpers (yt-dlp, FFmpeg and Deno, about 170 MB) from their official sources and checks each one against its published checksum.
+
+Kutu runs on Windows 10 and 11 (64-bit).
+
+**A note on Windows warnings.** Until Kutu's releases are code signed, Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**. If Smart App Control is turned on, Windows blocks unsigned apps completely and there's no way past it. Signed releases are on the way, see the [code signing policy](#code-signing-policy).
+
+## Responsible use
+
+Kutu is a tool. Only download content you own, that's shared under a license that allows it, or that you have permission to download. Follow the law where you live and the terms of the sites you use; many sites, YouTube included, don't allow downloading without their permission. You are responsible for what you download and how you use it. Kutu's authors are not.
+
+Good uses include backing up your own uploads, saving clips your friends or clients sent you, editing footage you have the rights to, and downloading Creative Commons or public domain content. The installer asks you to accept this, and the full text is in [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md).
+
+## Questions
+
+**Is Kutu really free?**
+Yes. No ads, no account, no premium version, no limits. It's open source under the MIT License. If it saves you time and you want to give something back, you can [support Kutu](https://buymeacoffee.com/).
+
+**Is it safe?**
+The code is all here for anyone to read. Kutu doesn't track you and has no servers of its own. The tools it downloads come straight from their official sources, and Kutu refuses any file that doesn't match its published checksum. Kutu's own updates are checked the same way.
+
+**Which sites work?**
+Every site [yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), which is over a thousand. If a site suddenly stops working, it usually changed something; Kutu updates yt-dlp by itself, and Settings has a **Check for updates** button if you don't want to wait.
+
+**How do I download only part of a video?**
+On the Download page, click **Download only part of it** under the preview and type the start and end, like `1:10` and `3:10`. Leave the first box empty to start at the beginning, or the second to go to the end.
+
+**How do I make a video small enough for Discord or email?**
+Pick a size under **Shrink to** on the Download or Convert page: 20 MB for Discord, 25 MB for Gmail, or type your own. For long videos, cut out the part you need first; a shorter clip can keep a much better quality.
+
+**How do I get just the audio?**
+For a link, use **Download audio** on the home screen. For a file you already have, drop it on the Convert page and pick MP3, M4A, WAV, FLAC or Opus.
+
+**My video won't open in Premiere or CapCut.**
+Keep **Edit-friendly (H.264)** turned on (it's on by default). It makes sure the video uses H.264, which every editor opens. For files you already have, convert them to MP4 on the Convert page.
+
+**YouTube says "Sign in to confirm you're not a bot". What now?**
+YouTube limits how many requests one internet connection can make in a short time, and after many downloads or previews it asks for a sign-in instead. It's about your connection, not Kutu, and it usually clears up within a few hours. Retrying over and over keeps it going for longer, so take a break and then try a single link.
+
+**Can I download private or members-only videos?**
+No. Kutu never asks you to sign in to any site, so it only sees what anyone without an account can see.
+
+**Where do my files go?**
+To `Downloads\Kutu`, sorted into Videos, Audio and Images folders. You can change that in Settings.
+
+**Does it work on Mac or Linux?**
+Kutu is made for Windows. It can run from source on macOS and Linux if yt-dlp and FFmpeg are installed, but that isn't tested.
+
+**How do I uninstall it?**
+Windows Settings → Apps → Installed apps → Kutu → Uninstall. That removes Kutu, its helpers, its history and its settings. The files you downloaded stay.
+
+## Privacy
+
+Kutu has no accounts, no ads, no analytics and no tracking. Nothing about you or your files is sent anywhere. It only connects to:
+
+- the sites whose links you paste, to show the preview and download what you asked for;
+- GitHub, to check for new versions of Kutu and to download and update yt-dlp and Deno;
+- Deno's own servers, when Deno updates itself;
+- gyan.dev, to download and update FFmpeg.
+
+## Code signing policy
+
+Kutu is applying to the [SignPath Foundation](https://signpath.org)'s free code signing program for open source projects. Once accepted, Windows releases will carry this credit: Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: [MMT-ElectriX](https://github.com/MMT-ElectriX)
+- Approvers: [MMT-ElectriX](https://github.com/MMT-ElectriX)
+
+Releases are built from the source code in this repository. See [Privacy](#privacy) for what Kutu connects to.
+
+## How Kutu was made (personal note)
+
+I'm a content creator, not a programmer. I kept needing to download a clip, cut it, or squeeze a video under Discord's limit, and every tool I found was either covered in ads, hid basic things behind a paywall, or looked like it would give my PC a virus. So in 2025 I put together the first Kutu: a few scripts and the little window below.
+
+![The first Kutu from 2025: a small window with four buttons](docs/kutu_2025.png)
+
+In 2026 I rebuilt it from scratch with Claude, Anthropic's AI. Claude wrote the code. I decided what Kutu should be and what it shouldn't, tested every version on my own PC and kept sending back what felt wrong until it didn't. More than 150 automated tests check it before every release, and you can read all of it here.
+
+## Build it yourself
+
+- **Run from source:** double-click `Kutu.bat` (needs Python 3.10 or newer). The first run sets everything up.
+- **Build the app and installer:** `build_exe.bat` (needs [Inno Setup](https://jrsoftware.org/isinfo.php) for the installer).
+- **Run the tests:** `run_tests.bat`, or see [tests/README.md](tests/README.md).
+- **Translate Kutu:** see [TRANSLATING.md](TRANSLATING.md). New languages and fixes are very welcome.
+- **Found a bug?** Settings → About → **Report a problem** opens an issue with your Kutu and Windows versions already filled in.
 
 ## License
-MIT
+
+Kutu is open source under the [MIT License](LICENSE). It's built on [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org), [Deno](https://deno.com), [Qt](https://www.qt.io) and the [Inter](https://rsms.me/inter/) font; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Thanks to everyone who makes them.
