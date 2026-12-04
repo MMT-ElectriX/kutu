@@ -1,4 +1,4 @@
-"""Builds Kutu: dist\\Kutu\\Kutu.exe, then the installer dist\\Kutu-Setup-<version>.exe and dist\\SHA256SUMS.
+"""Builds Kutu: dist\\Kutu\\Kutu.exe, then the installer dist\\Kutu-Setup.exe and dist\\SHA256SUMS.
 build_exe.bat runs this on your PC, and GitHub runs the same file for every release, so both builds
 are made the same way.
 
@@ -66,11 +66,11 @@ def build_installer() -> bool:
     if not iscc:
         print("\nInno Setup isn't installed, so no installer was made. To get it: winget install JRSoftware.InnoSetup")
         return False
-    for old in DIST.glob("Kutu-Setup-*.exe"):
+    for old in DIST.glob("Kutu-Setup*.exe"):
         old.unlink()
     run(iscc, "/Q", f"/DAppVersion={__version__}", str(ROOT / "installer" / "kutu.iss"))
     run(sys.executable, str(SCRIPTS / "checksums.py"), str(DIST))
-    print(f"\nBuilt: dist\\Kutu-Setup-{__version__}.exe and dist\\SHA256SUMS")
+    print(f"\nBuilt: dist\\Kutu-Setup.exe (Kutu {__version__}) and dist\\SHA256SUMS")
     return True
 
 

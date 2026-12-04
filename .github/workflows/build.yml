@@ -68,7 +68,7 @@ jobs:
         with:
           name: Kutu-${{ github.sha }}
           path: |
-            dist/Kutu-Setup-*.exe
+            dist/Kutu-Setup.exe
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 30
@@ -97,10 +97,12 @@ jobs:
 
           ## Install
 
-          Download **$(ls dist/Kutu-Setup-*.exe | xargs -n1 basename)** below and run it. If you already have Kutu, it will offer this update by itself.
+          **[Download Kutu-Setup.exe](https://github.com/${{ github.repository }}/releases/download/$TAG/Kutu-Setup.exe)** and run it. If you already have Kutu, it offers this update by itself.
+
+          Windows may say "Windows protected your PC" until Kutu's releases are signed: click **More info**, then **Run anyway**.
 
           Please read [Responsible use](https://github.com/${{ github.repository }}/blob/main/RESPONSIBLE_USE.md): only download what you have the right to.
           NOTES
-          gh release create "$TAG" dist/Kutu-Setup-*.exe dist/SHA256SUMS \
+          gh release create "$TAG" dist/Kutu-Setup.exe dist/SHA256SUMS \
             --repo "${{ github.repository }}" --draft --verify-tag \
             --title "Kutu ${TAG#v}" --notes-file notes.md

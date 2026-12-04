@@ -17,7 +17,7 @@ def bump(v=__version__, i=1):
 def release_json(tag, assets=None, **kw):
     base = "https://github.com/MMT-ElectriX/kutu/releases/download/" + tag
     if assets is None:
-        name = f"Kutu-Setup-{tag.lstrip('v')}.exe"
+        name = "Kutu-Setup.exe"  # the same name every release, so /releases/latest/download/Kutu-Setup.exe always works
         assets = [{"name": name, "browser_download_url": f"{base}/{name}"},
                   {"name": "SHA256SUMS", "browser_download_url": f"{base}/SHA256SUMS"}]
     return json.dumps({"tag_name": tag, "html_url": "https://github.com/MMT-ElectriX/kutu/releases/tag/" + tag,
@@ -35,7 +35,7 @@ def test_parse_version(text, want):
 
 def test_newer_release_found():
     rel = updater.latest_release(fetch(release_json("v" + bump())))
-    assert rel.version == bump() and rel.can_install and rel.installer_name.startswith("Kutu-Setup-")
+    assert rel.version == bump() and rel.can_install and rel.installer_name == "Kutu-Setup.exe"
 
 
 @pytest.mark.parametrize("text, code", [
@@ -48,6 +48,18 @@ def test_newer_release_found():
 ])
 def test_nothing_to_offer(text, code):
     assert updater.latest_release(fetch(text, code)) is None
+
+
+def test_installer_name_with_or_without_the_version():
+    v = bump()
+    for name in ("Kutu-Setup.exe", f"Kutu-Setup-{v}.exe"):
+        base = "https://github.com/MMT-ElectriX/kutu/releases/download/v" + v
+        assets = [{"name": name, "browser_download_url": f"{base}/{name}"},
+                  {"name": "SHA256SUMS", "browser_download_url": f"{base}/SHA256SUMS"}]
+        rel = updater.latest_release(fetch(release_json("v" + v, assets)))
+        assert rel.can_install and rel.installer_name == name
+    assets = [{"name": "Kutu-Setup-evil.msi", "browser_download_url": "https://github.com/x/Kutu-Setup-evil.msi"}]
+    assert not updater.latest_release(fetch(release_json("v" + v, assets))).can_install
 
 
 def test_no_checksum_means_no_one_click_update():

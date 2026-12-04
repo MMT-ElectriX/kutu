@@ -333,6 +333,7 @@ class KutuWindow(QMainWindow):
         right.addWidget(self.update_btn)
         foot.addLayout(left, 1)
         foot.addWidget(self.support_btn)
+        self.support_btn.setVisible(bool(SUPPORT_URL))
         foot.addLayout(right, 1)
         self.update_btn.hide()  # updates are automatic; the manual button lives in Settings
         outer.addLayout(foot)
@@ -878,6 +879,8 @@ class KutuWindow(QMainWindow):
                         ("about_report", self.report_problem),
                         ("about_logs", self.open_logs_folder),
                         ("support", lambda: QDesktopServices.openUrl(QUrl(SUPPORT_URL)))):
+            if key == "support" and not SUPPORT_URL:
+                continue
             b = QPushButton()
             b.setObjectName("secondary")
             b.setCursor(Qt.PointingHandCursor)

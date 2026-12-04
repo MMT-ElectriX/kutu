@@ -34,8 +34,8 @@ if errorlevel 1 (
   exit /b 1
 )
 echo Built: dist\Kutu\Kutu.exe
-if exist "%~dp0dist\Kutu-Setup-*.exe" (
-  for %%F in ("%~dp0dist\Kutu-Setup-*.exe") do echo Built: dist\%%~nxF and dist\SHA256SUMS
+if exist "%~dp0dist\Kutu-Setup.exe" (
+  echo Built: dist\Kutu-Setup.exe and dist\SHA256SUMS
 ) else (
   echo.
   echo Inno Setup isn't installed, so no installer was made. To get it: winget install JRSoftware.InnoSetup

@@ -1,13 +1,16 @@
-# Kutu
+<p align="center"><img src="docs/logo.png" width="88" alt=""></p>
 
-**A free media toolbox for Windows.** Download videos and audio from YouTube, Instagram, TikTok and 1000+ other sites. Cut them, shrink them to any size, convert them, turn them into GIFs. No ads, no malware, no 1080p behind a paywall.
+<h1 align="center">Kutu</h1>
 
-**[Download Kutu for Windows](https://github.com/MMT-ElectriX/kutu/releases/latest)** · [Report a problem](https://github.com/MMT-ElectriX/kutu/issues) · [Support Kutu](https://buymeacoffee.com/)
-<!-- TODO before launch: replace the Support link with the real Buy Me a Coffee page (same as SUPPORT_URL in kutu_app/__init__.py) -->
+<p align="center">A free app for Windows that downloads videos and audio from YouTube, Instagram, TikTok and over a thousand other sites. It can also cut them, shrink them to fit Discord or email, convert them and make GIFs.</p>
+
+<p align="center"><a href="https://github.com/MMT-ElectriX/kutu/releases/latest/download/Kutu-Setup.exe"><img src="docs/download-button.png" width="380" alt="Download Kutu for Windows"></a></p>
+
+<p align="center">For Windows 10 and 11 · <a href="#install">How to install</a> · <a href="https://github.com/MMT-ElectriX/kutu/releases">All versions</a></p>
 
 ![Kutu's home screen: Download video, Download audio, Convert a file, and a list of recent jobs](docs/home.png)
 
-Kutu means "box" in Turkish. It's one small app for the media chores that usually send you to five different websites, each with its own ads, limits and fake download buttons.
+Kutu means "box" in Turkish. It's one small app for the media chores that usually send you to five different websites, each with its own ads, limits and fake download buttons. Everything in Kutu is free, 4K included, and you won't find a single ad in it. The code is open, so anyone can check exactly what it does.
 
 ## What it does
 
@@ -55,7 +58,7 @@ Cutting and shrinking work here too, and you can change the speed from 0.5× to 
 
 ## Install
 
-1. Open the [latest release](https://github.com/MMT-ElectriX/kutu/releases/latest) and download `Kutu-Setup-<version>.exe`.
+1. [Download Kutu-Setup.exe](https://github.com/MMT-ElectriX/kutu/releases/latest/download/Kutu-Setup.exe). It's always the newest version.
 2. Run it. It doesn't need admin rights. Accept the Responsible use page, choose whether you want a desktop shortcut, and you're done.
 3. On first start, Kutu downloads its helpers (yt-dlp, FFmpeg and Deno, about 170 MB) from their official sources and checks each one against its published checksum.
 
@@ -72,7 +75,7 @@ Good uses include backing up your own uploads, saving clips your friends or clie
 ## Questions
 
 **Is Kutu really free?**
-Yes. No ads, no account, no premium version, no limits. It's open source under the MIT License. If it saves you time and you want to give something back, you can [support Kutu](https://buymeacoffee.com/).
+Yes, completely. Every feature works without paying or signing up, and there's nothing to unlock. Kutu is open source under the MIT License.
 
 **Is it safe?**
 The code is all here for anyone to read. Kutu doesn't track you and has no servers of its own. The tools it downloads come straight from their official sources, and Kutu refuses any file that doesn't match its published checksum. Kutu's own updates are checked the same way.
@@ -109,7 +112,7 @@ Windows Settings → Apps → Installed apps → Kutu → Uninstall. That remove
 
 ## Privacy
 
-Kutu has no accounts, no ads, no analytics and no tracking. Nothing about you or your files is sent anywhere. It only connects to:
+Kutu doesn't track you. There are no accounts or analytics, and nothing about you or your files is sent anywhere. It only connects to:
 
 - the sites whose links you paste, to show the preview and download what you asked for;
 - GitHub, to check for new versions of Kutu and to download and update yt-dlp and Deno;

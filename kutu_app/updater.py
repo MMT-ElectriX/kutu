@@ -22,7 +22,7 @@ from typing import Callable, Optional
 from . import RELEASES_API, __version__
 from .tools import IS_WIN, ChecksumError, data_dir, download, http_text, verify
 
-INSTALLER_RE = re.compile(r"^Kutu-Setup-[\w.\-]+\.exe$", re.I)
+INSTALLER_RE = re.compile(r"^Kutu-Setup(-[\w.\-]+)?\.exe$", re.I)  # Kutu-Setup.exe (an older name had the version)
 CHECKSUM_NAMES = ("SHA256SUMS", "SHA256SUMS.txt", "checksums.txt")
 NO_WINDOW = 0x08000000 if IS_WIN else 0
 

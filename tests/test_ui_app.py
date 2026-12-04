@@ -262,8 +262,11 @@ def test_version_everywhere(window, pump, monkeypatch):
     monkeypatch.setattr(ui.QDesktopServices, "openUrl", staticmethod(lambda u: opened.append(u.toString())))
     w.report_problem()
     assert opened[-1].startswith(ISSUES_URL) and __version__ in ui.QUrl(opened[-1]).query(ui.QUrl.FullyDecoded)
-    w.support_btn.click()
-    assert "buymeacoffee" in opened[-1]
+    if ui.SUPPORT_URL:
+        w.support_btn.click()
+        assert opened[-1] == ui.SUPPORT_URL
+    else:  # no page yet: no Support button that leads nowhere
+        assert w.support_btn.isHidden() and all(b.property("tkey") != "support" for b in w.about_btns)
 
 
 def test_toggle_shows_its_real_state_after_a_quick_change(window, pump):
