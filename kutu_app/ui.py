@@ -893,7 +893,15 @@ class KutuWindow(QMainWindow):
         self.about_credits = QLabel()
         self.about_credits.setObjectName("tiny")
         self.about_credits.setWordWrap(True)
-        lay.addWidget(self.about_credits)
+        self.about_licenses = QPushButton()
+        self.about_licenses.setObjectName("link")
+        self.about_licenses.setCursor(Qt.PointingHandCursor)
+        self.about_licenses.clicked.connect(self.open_licenses)
+        credits = QHBoxLayout()
+        credits.setSpacing(8)
+        credits.addWidget(self.about_credits, 1)
+        credits.addWidget(self.about_licenses, 0, Qt.AlignTop)
+        lay.addLayout(credits)
         v.addWidget(card)
         v.addStretch(1)
         return self._scrollable(page)
@@ -907,6 +915,13 @@ class KutuWindow(QMainWindow):
                 f"---\nKutu {__version__} · {platform.system()} {platform.release()} ({platform.version()})\n"
                 f"Tip: Settings → About → Logs folder has errors.txt; drag it in here if it exists.")
         QDesktopServices.openUrl(QUrl(ISSUES_URL + "?" + urlencode({"body": body})))
+
+    def open_licenses(self):
+        """The notices shipped next to Kutu.exe; from source, the summary on GitHub."""
+        from .tools import app_dir
+        local = app_dir() / "THIRD-PARTY-NOTICES.txt"
+        url = QUrl.fromLocalFile(str(local)) if local.is_file() else QUrl(REPO_URL + "/blob/main/THIRD-PARTY-NOTICES.md")
+        QDesktopServices.openUrl(url)
 
     def open_logs_folder(self):
         from .tools import data_dir
@@ -936,7 +951,7 @@ class KutuWindow(QMainWindow):
         self.gpu_toggle.blockSignals(True)  # show "off" when there's nothing to use, without forgetting the choice
         self.gpu_toggle.setChecked(False if no_gpu else self.settings.value("use_gpu", True, type=bool))
         self.gpu_toggle.blockSignals(False)
-        self.gpu_toggle.knob = 1.0 if self.gpu_toggle.isChecked() else 0.0
+        self.gpu_toggle.snap()
         self.set_window_head.setText(t("set_window_title"))
         self.tray_toggle.setText(t("set_tray"))
         self.tray_toggle.updateGeometry()
@@ -949,6 +964,7 @@ class KutuWindow(QMainWindow):
             b.setText(("♥  " if b.property("tkey") == "support" else "") + t(b.property("tkey")))
         self.about_responsible.setText(t("about_responsible"))
         self.about_credits.setText(t("about_credits"))
+        self.about_licenses.setText(t("about_licenses"))
 
     def _detect_gpu(self):
         if not self.tools.ffmpeg or self.gpu_detecting:
@@ -2975,7 +2991,8 @@ class KutuWindow(QMainWindow):
         return {PAGE_HOME: self.home_focus, PAGE_DOWNLOAD: self.url, PAGE_CONVERT: self.drop}.get(page)
 
     def _settings_controls(self) -> list:
-        return [c for c in (self.set_change, self.gpu_toggle, self.tray_toggle, self.set_update_btn, *self.about_btns)
+        return [c for c in (self.set_change, self.gpu_toggle, self.tray_toggle, self.set_update_btn, *self.about_btns,
+                            self.about_licenses)
                 if c.isEnabled()]
 
     def _history_lists(self) -> list:

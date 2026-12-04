@@ -268,8 +268,14 @@ class Toggle(QCheckBox):
         self._anim.setEndValue(1.0 if on else 0.0)
         self._anim.start()
 
+    def snap(self):
+        """Show the current state right away. An animation still running (from a change made a moment
+        earlier) would otherwise finish later and leave the knob showing the old state."""
+        self._anim.stop()
+        self._set(1.0 if self.isChecked() else 0.0)
+
     def showEvent(self, e):
-        self._pos = 1.0 if self.isChecked() else 0.0
+        self.snap()
         super().showEvent(e)
 
     def sizeHint(self):

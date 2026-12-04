@@ -278,5 +278,6 @@
   "upd_app_installing": "Installing the update. Kutu will reopen in a moment…",
   "upd_app_failed": "The update couldn't be downloaded. Check your connection and try again.",
   "upd_app_done": "Updated to Kutu {v}",
-  "about_responsible": "Only download what you own or have permission to use. You're responsible for what you download and how you use it."
+  "about_responsible": "Only download what you own or have permission to use. You're responsible for what you download and how you use it.",
+  "about_licenses": "Licenses"
 }

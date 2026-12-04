@@ -30,6 +30,12 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+"%VENV%\Scripts\python.exe" "%~dp0scripts\notices.py" "%~dp0dist\Kutu\THIRD-PARTY-NOTICES.txt" >> build_log.txt 2>&1
+if errorlevel 1 (
+  echo Couldn't write the license notices. See build_log.txt
+  pause
+  exit /b 1
+)
 echo Built: dist\Kutu\Kutu.exe
 
 rem --- the installer (needs Inno Setup 6: winget install JRSoftware.InnoSetup)

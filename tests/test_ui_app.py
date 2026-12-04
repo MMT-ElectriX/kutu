@@ -112,7 +112,7 @@ def test_settings_keyboard(window, pump):
     assert focus_name(w) == "set_change"
     for _ in range(12):
         key(pump, Qt.Key_Down)
-    assert QApplication.focusWidget() is w.about_btns[-1], "Down stops at the last control"
+    assert QApplication.focusWidget() is w.about_licenses, "Down stops at the last control"
     while focus_name(w) != "tray_toggle":
         key(pump, Qt.Key_Up)
     before = w.tray_toggle.isChecked()
@@ -264,3 +264,16 @@ def test_version_everywhere(window, pump, monkeypatch):
     assert opened[-1].startswith(ISSUES_URL) and __version__ in ui.QUrl(opened[-1]).query(ui.QUrl.FullyDecoded)
     w.support_btn.click()
     assert "buymeacoffee" in opened[-1]
+
+
+def test_toggle_shows_its_real_state_after_a_quick_change(window, pump):
+    """Reported in a screenshot: the graphics-card switch looked on while it was off, because its
+    start-up animation finished after the 'no graphics card found' result had switched it off."""
+    t = window.gpu_toggle
+    t.setChecked(True)        # starts the knob's animation towards "on"
+    t.blockSignals(True)
+    t.setChecked(False)       # what Kutu does when no graphics card is found
+    t.blockSignals(False)
+    t.snap()
+    pump(0.4)                 # longer than the animation
+    assert t.knob == 0.0 and not t.isChecked()
