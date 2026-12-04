@@ -23,6 +23,7 @@ from . import engine
 from .engine import KutuError, Runner
 from .history import History
 from . import ISSUES_URL, REPO_URL, SUPPORT_URL, __version__
+from . import updater
 from .i18n import META, STRINGS, Tr, languages
 from .style import build_qss, dark_palette, load_fonts
 from .tools import APPROX_MB, Tools, http_bytes
@@ -152,6 +153,7 @@ class JobThread(QThread):
 
 class KutuWindow(QMainWindow):
     upd_msg = Signal(str, str)
+    upd_progress = Signal(float)
     setup_prog = Signal(str, object)
 
     def __init__(self, check_updates: bool = True):
@@ -200,6 +202,7 @@ class KutuWindow(QMainWindow):
         self.recent_timer = QTimer(self, interval=60_000, timeout=lambda: [self._refresh_session(p) for p in self.sessions])
         self.recent_timer.start()
         self.upd_msg.connect(self._on_upd_msg)
+        self.upd_progress.connect(self._on_upd_progress)
         self.setup_prog.connect(self._on_setup_prog)
         self._build()
         self.retranslate()
@@ -214,6 +217,9 @@ class KutuWindow(QMainWindow):
             self._detect_gpu()  # in parallel with the update: it only runs FFmpeg, which updates never touch in place
             if check_updates:
                 self.check_updates()
+        QTimer.singleShot(1200, self._greet_after_update)
+        if check_updates:
+            QTimer.singleShot(4000, self.check_app_update)  # after startup's own work, never in its way
         if check_updates:  # Kutu can live in the tray for weeks; sites change faster than that
             self.upd_timer = QTimer(self)
             self.upd_timer.timeout.connect(self._periodic_update)
@@ -288,6 +294,7 @@ class KutuWindow(QMainWindow):
         top.addSpacing(4)
         top.addWidget(self.lang_btn)
         outer.addLayout(top)
+        outer.addWidget(self._build_update_bar())
 
         self.stack = FadeStack()
         self.stack.addWidget(self._build_setup())
@@ -985,6 +992,8 @@ class KutuWindow(QMainWindow):
         self.lang_btn.setText(self.t.lang.upper())  # shows the language you're looking at
         self.lang_btn.setToolTip(t("lang_switch"))
         self.tagline.setText(t("tagline"))
+        if hasattr(self, "upd_wrap"):
+            self._render_update_bar()
         self.back_btn.setToolTip(t("home"))
         # setup
         self.setup_title.setText(t("setup_title"))
@@ -1106,6 +1115,7 @@ class KutuWindow(QMainWindow):
         self.back_btn.setVisible(page in (PAGE_DOWNLOAD, PAGE_CONVERT, PAGE_SETTINGS))
         self.gear_btn.setVisible(page != PAGE_SETUP)
         self.tagline.setVisible(page in (PAGE_HOME, PAGE_SETUP))
+        self._render_update_bar()
         self._update_activity()
         if page == PAGE_SETUP:
             QTimer.singleShot(0, self._clear_home_focus)  # no ring on whatever button Qt picked first
@@ -2464,6 +2474,7 @@ class KutuWindow(QMainWindow):
         self.job = None
         self._set_busy(False)
         self._kick_queue()
+        self._resume_waiting_update()
         self._refresh_queue()
         self._refresh_history()
         self._update_tray_tip()
@@ -2593,6 +2604,162 @@ class KutuWindow(QMainWindow):
     def _periodic_update(self):
         if time.time() - self.last_check > 6 * 3600 and not (self.job or self.queue or self.tools.missing()):
             self.check_updates()
+        if time.time() - self.last_app_check > 6 * 3600:
+            self.check_app_update()
+
+    # ---------------------------------------------------------------- Kutu's own updates
+    def _build_update_bar(self) -> QWidget:
+        """A slim line under the logo while a newer Kutu exists. No popup, no "later": it just stays."""
+        self.release = None
+        self.upd_state = ""  # available | waiting | downloading | installing | failed
+        self._upd_pct = 0.0
+        self.last_app_check = 0.0
+        bar = QFrame()
+        bar.setObjectName("updBar")
+        bar.setFixedHeight(42)  # same height whether or not the button shows: the page doesn't jump
+        h = QHBoxLayout(bar)
+        h.setContentsMargins(12, 7, 8, 7)
+        h.setSpacing(10)
+        dot = QLabel("●")
+        dot.setObjectName("updDot")
+        self.upd_label = QLabel()
+        self.upd_label.setObjectName("updText")
+        self.upd_notes = QPushButton()
+        self.upd_notes.setObjectName("link")
+        self.upd_notes.setCursor(Qt.PointingHandCursor)
+        self.upd_notes.setFocusPolicy(Qt.NoFocus)
+        self.upd_notes.clicked.connect(lambda: self.release and QDesktopServices.openUrl(QUrl(self.release.page)))
+        self.upd_go = QPushButton()
+        self.upd_go.setObjectName("updGo")
+        self.upd_go.setCursor(Qt.PointingHandCursor)
+        self.upd_go.setFocusPolicy(Qt.NoFocus)
+        self.upd_go.clicked.connect(self.update_app)
+        for w in (dot, self.upd_label, self.upd_notes):
+            h.addWidget(w)
+        h.addSpacing(4)
+        h.addWidget(self.upd_go)
+        wrap = QWidget()  # left-aligned under the logo, only as wide as it needs
+        wl = QHBoxLayout(wrap)
+        wl.setContentsMargins(0, 0, 0, 0)
+        wl.addWidget(bar)
+        wl.addStretch(1)
+        wrap.hide()
+        self.upd_wrap = wrap
+        return wrap
+
+    def check_app_update(self):
+        self.last_app_check = time.time()
+        if self.upd_state in ("downloading", "installing"):
+            return
+        self._spawn(updater.latest_release, self._on_release)
+
+    def _on_release(self, rel):
+        if rel is None:
+            return
+        if self.release is None or self.release.version != rel.version:
+            self.release = rel
+            if self.upd_state not in ("waiting",):
+                self.upd_state = "available"
+        self._render_update_bar()
+
+    @safe
+    def _render_update_bar(self):
+        t, rel, st = self.t, self.release, self.upd_state
+        self.upd_wrap.setVisible(bool(rel) and self.stack.currentIndex() != PAGE_SETUP)
+        if not rel:
+            return
+        self.upd_notes.setText(t("upd_notes"))
+        self.upd_notes.setVisible(st in ("available", "waiting", "failed"))
+        self.upd_go.setVisible(st in ("available", "failed", "waiting"))
+        self.upd_go.setEnabled(st != "waiting")
+        if st == "waiting":
+            self.upd_label.setText(t("upd_app_waiting", v=rel.version))
+            self.upd_go.setText(t("upd_app_go"))
+        elif st == "downloading":
+            self.upd_label.setText(t("upd_app_downloading", p=int(self._upd_pct)))
+        elif st == "installing":
+            self.upd_label.setText(t("upd_app_installing"))
+        elif st == "failed":
+            self.upd_label.setText(t("upd_app_failed"))
+            self.upd_go.setText(t("setup_retry"))
+        else:
+            self.upd_label.setText(t("upd_app_available", v=rel.version))
+            self.upd_go.setText(t("upd_app_go") if self._can_self_update() else t("upd_app_get"))
+
+    def _can_self_update(self) -> bool:
+        return bool(self.release and self.release.can_install and updater.installed_copy())
+
+    def update_app(self):
+        rel = self.release
+        if not rel:
+            return
+        if not self._can_self_update():  # running from source or a copied folder: the page has the download
+            QDesktopServices.openUrl(QUrl(rel.page))
+            return
+        if self.job or self.queue:  # never mid-download: it starts by itself once the work is done
+            self.upd_state = "waiting"
+            self._render_update_bar()
+            return
+        self.upd_state, self._upd_pct = "downloading", 0
+        self._render_update_bar()
+
+        def work():
+            path = updater.download_installer(rel, lambda p: self.upd_progress.emit(p or 0))
+            return path
+        self._spawn(work, self._on_installer_ready, self._on_update_failed)
+
+    def _on_upd_progress(self, pct: float):
+        if self.upd_state == "downloading" and int(pct) != int(self._upd_pct):
+            self._upd_pct = pct
+            self._render_update_bar()
+
+    def _on_update_failed(self, e):
+        log_error("app update", (type(e), e, e.__traceback__))
+        self.upd_state = "failed"
+        self._render_update_bar()
+
+    def _on_installer_ready(self, path):
+        if self.job or self.queue:  # someone started something during the download: wait for it
+            self._upd_path = path
+            self.upd_state = "waiting"
+            self._render_update_bar()
+            return
+        self.upd_state = "installing"
+        self._render_update_bar()
+        self.settings.setValue("updated_from", __version__)
+        try:
+            updater.run_installer(path)
+        except OSError as e:
+            self._on_update_failed(e)
+            return
+        QTimer.singleShot(600, self._quit_for_update)  # a moment to show "Installing…"
+
+    def _quit_for_update(self):
+        self._quitting = self._ending = True  # no tray, no "are you sure": the installer reopens Kutu
+        self.close()
+
+    def _resume_waiting_update(self):
+        if self.upd_state != "waiting" or self.job or self.queue:
+            return
+        path = getattr(self, "_upd_path", None)
+        if path and Path(path).exists():
+            self._on_installer_ready(path)
+        else:
+            self.upd_state = "available"
+            self.update_app()
+
+    def _greet_after_update(self):
+        """One quiet notice after an update, then never again for that version."""
+        if self.upd_state == "installing":  # an update started this very second: the note is for the next Kutu
+            return
+        before = self.settings.value("updated_from", "")
+        if before and before != __version__:
+            self.settings.remove("updated_from")
+            notes = f"{REPO_URL}/releases/tag/v{__version__}"
+            self.toasts.push(True, self.t("upd_app_done", v=__version__), "", "", self.t("upd_notes"),
+                             lambda: QDesktopServices.openUrl(QUrl(notes)))
+        elif before:
+            self.settings.remove("updated_from")
 
     def check_updates(self, force_full: bool = False):
         if self.updating or self.bg_updating or self.job:
@@ -3017,6 +3184,12 @@ def run():
     sys.excepthook = lambda *exc: log_error("unhandled", exc)  # errors in event handlers: logged, app keeps going
     if already_running():
         sys.exit(0)
+    if engine.IS_WIN:  # lets the installer/uninstaller see that Kutu is open and wait for it to close
+        try:
+            import ctypes
+            app._mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "KutuAppMutex")
+        except Exception:
+            pass
     engine.clean_old_work()
     Tools().apply_staged()
     app.setApplicationName("Kutu")

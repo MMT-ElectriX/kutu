@@ -268,5 +268,14 @@
   "about_github": "Страница на GitHub",
   "about_report": "Сообщить о проблеме",
   "about_logs": "Папка журналов",
-  "about_credits": "Сделано на yt-dlp, FFmpeg, Deno, Qt и шрифте Inter. Спасибо всем, кто их создаёт."
+  "about_credits": "Сделано на yt-dlp, FFmpeg, Deno, Qt и шрифте Inter. Спасибо всем, кто их создаёт.",
+  "upd_app_available": "Вышел Kutu {v}",
+  "upd_notes": "Что нового",
+  "upd_app_go": "Обновить",
+  "upd_app_get": "Скачать",
+  "upd_app_waiting": "Kutu {v} установится, как только закончится текущее задание",
+  "upd_app_downloading": "Скачиваю обновление… {p}%",
+  "upd_app_installing": "Устанавливаю обновление. Kutu сейчас откроется снова…",
+  "upd_app_failed": "Не удалось скачать обновление. Проверьте подключение и попробуйте снова.",
+  "upd_app_done": "Kutu обновлён до {v}"
 }

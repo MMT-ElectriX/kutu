@@ -1,12 +1,17 @@
 """Writes the Windows version resource for Kutu.exe (right-click -> Properties -> Details) from
 kutu_app.__version__, so the exe and the app always agree. Used by build_exe.bat:
     python scripts/version_info.py <output file>
+    python scripts/version_info.py --print      (just prints the version)
 """
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from kutu_app import REPO_URL, __version__  # noqa: E402
+
+if sys.argv[1:] == ["--print"]:  # just the version, for build_exe.bat
+    print(__version__)
+    sys.exit(0)
 
 nums = tuple(int(x) for x in __version__.split(".")) + (0,)
 text = f"""VSVersionInfo(

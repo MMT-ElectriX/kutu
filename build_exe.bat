@@ -30,6 +30,27 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo Done: dist\Kutu\Kutu.exe
-echo Tip: put yt-dlp.exe, ffmpeg.exe, ffprobe.exe (and deno.exe) in dist\Kutu\bin\ to make it fully portable.
+echo Built: dist\Kutu\Kutu.exe
+
+rem --- the installer (needs Inno Setup 6: winget install JRSoftware.InnoSetup)
+set "ISCC="
+for %%P in ("%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" "%ProgramFiles%\Inno Setup 6\ISCC.exe") do (
+  if exist %%P set "ISCC=%%~P"
+)
+if not defined ISCC (
+  echo.
+  echo Inno Setup isn't installed, so no installer was made. To get it: winget install JRSoftware.InnoSetup
+  pause
+  exit /b 0
+)
+for /f "delims=" %%V in ('call "%VENV%\Scripts\python.exe" "%~dp0scripts\version_info.py" --print') do set "KUTU_VERSION=%%V"
+del /q "%~dp0dist\Kutu-Setup-*.exe" 2>nul
+"%ISCC%" /Q /DAppVersion=%KUTU_VERSION% "%~dp0installer\kutu.iss" >> build_log.txt 2>&1
+if errorlevel 1 (
+  echo Installer build failed. See build_log.txt
+  pause
+  exit /b 1
+)
+"%VENV%\Scripts\python.exe" "%~dp0scripts\checksums.py" "%~dp0dist" >> build_log.txt 2>&1
+echo Built: dist\Kutu-Setup-%KUTU_VERSION%.exe and dist\SHA256SUMS
 pause

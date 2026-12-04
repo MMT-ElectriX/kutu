@@ -268,5 +268,14 @@
   "about_github": "Página de GitHub",
   "about_report": "Informar de un problema",
   "about_logs": "Carpeta de registros",
-  "about_credits": "Hecho con yt-dlp, FFmpeg, Deno, Qt y la fuente Inter. Gracias a todos los que los crean."
+  "about_credits": "Hecho con yt-dlp, FFmpeg, Deno, Qt y la fuente Inter. Gracias a todos los que los crean.",
+  "upd_app_available": "Ya salió Kutu {v}",
+  "upd_notes": "Novedades",
+  "upd_app_go": "Actualizar ahora",
+  "upd_app_get": "Descargar",
+  "upd_app_waiting": "Kutu {v} se instalará en cuanto termine el trabajo actual",
+  "upd_app_downloading": "Descargando la actualización… {p}%",
+  "upd_app_installing": "Instalando la actualización. Kutu se abrirá de nuevo en un momento…",
+  "upd_app_failed": "No se pudo descargar la actualización. Revisa tu conexión y vuelve a intentarlo.",
+  "upd_app_done": "Actualizado a Kutu {v}"
 }

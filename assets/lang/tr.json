@@ -268,5 +268,14 @@
   "about_github": "GitHub sayfası",
   "about_report": "Sorun bildir",
   "about_logs": "Kayıt klasörü",
-  "about_credits": "yt-dlp, FFmpeg, Deno, Qt ve Inter yazı tipi üzerine kurulu. Onları yapan herkese teşekkürler."
+  "about_credits": "yt-dlp, FFmpeg, Deno, Qt ve Inter yazı tipi üzerine kurulu. Onları yapan herkese teşekkürler.",
+  "upd_app_available": "Kutu {v} çıktı",
+  "upd_notes": "Neler yeni",
+  "upd_app_go": "Şimdi güncelle",
+  "upd_app_get": "İndir",
+  "upd_app_waiting": "Kutu {v}, mevcut iş biter bitmez kurulacak",
+  "upd_app_downloading": "Güncelleme indiriliyor… %{p}",
+  "upd_app_installing": "Güncelleme kuruluyor. Kutu birazdan yeniden açılacak…",
+  "upd_app_failed": "Güncelleme indirilemedi. Bağlantını kontrol edip tekrar dene.",
+  "upd_app_done": "Kutu {v} sürümüne güncellendi"
 }

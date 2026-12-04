@@ -268,5 +268,14 @@
   "about_github": "Page GitHub",
   "about_report": "Signaler un problème",
   "about_logs": "Dossier des journaux",
-  "about_credits": "Construit avec yt-dlp, FFmpeg, Deno, Qt et la police Inter. Merci à toutes les personnes qui les font."
+  "about_credits": "Construit avec yt-dlp, FFmpeg, Deno, Qt et la police Inter. Merci à toutes les personnes qui les font.",
+  "upd_app_available": "Kutu {v} est disponible",
+  "upd_notes": "Nouveautés",
+  "upd_app_go": "Mettre à jour",
+  "upd_app_get": "Télécharger",
+  "upd_app_waiting": "Kutu {v} s'installera dès la fin de la tâche en cours",
+  "upd_app_downloading": "Téléchargement de la mise à jour… {p} %",
+  "upd_app_installing": "Installation de la mise à jour. Kutu va se rouvrir dans un instant…",
+  "upd_app_failed": "Impossible de télécharger la mise à jour. Vérifiez votre connexion et réessayez.",
+  "upd_app_done": "Kutu mis à jour en {v}"
 }

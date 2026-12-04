@@ -101,6 +101,23 @@ def states(w, pump, server, media, tmp_path):
     w._refresh_history()
     pump()
     yield "home"
+    from kutu_app import updater
+    real = updater.installed_copy
+    updater.installed_copy = lambda: True
+    try:
+        w._on_release(updater.Release("10.20.30", "https://github.com/x", "https://github.com/i",
+                                      "Kutu-Setup-10.20.30.exe", "https://github.com/c"))
+        pump()
+        yield "update notice"
+        for st in ("waiting", "downloading", "installing", "failed"):
+            w.upd_state, w._upd_pct = st, 100
+            w._render_update_bar()
+            pump()
+            yield f"update notice, {st}"
+    finally:
+        updater.installed_copy = real
+        w.release, w.upd_state = None, ""
+        w._render_update_bar()
 
     w.open_download("video")
     pump(0.3)

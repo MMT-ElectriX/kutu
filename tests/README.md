@@ -22,6 +22,7 @@ On Windows, `run_tests.bat` does the same with Kutu's own environment.
 | `test_text_fit.py` | every text fits its spot, in every language and state (measured, no screenshots) |
 | `test_engine.py` | downloading, cutting, speed, size limits, converting, GIFs |
 | `test_tools.py` | helper updates and checksum checks |
+| `test_updater.py` | Kutu's own updates: GitHub's answer, checks before installing, the notice |
 | `test_ui_download.py` | the Download page |
 | `test_ui_convert.py` | the Convert page |
 | `test_ui_app.py` | keyboard, history, settings, errors, first-run setup, updates, closing |

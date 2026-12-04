@@ -132,6 +132,12 @@ QPushButton#link:hover {{ color: {ACCENT_HI}; }}
 QPushButton#link:disabled {{ color: {FAINT}; }}
 QPushButton#supportLink {{ color: {SUBTLE}; background: transparent; border: none; padding: 2px 8px; font-size: 9pt; }}
 QPushButton#supportLink:hover {{ color: {ACCENT_HI}; }}
+#updBar {{ background: rgba(255,159,28,0.08); border: 1px solid rgba(255,159,28,0.28); border-radius: 10px; }}
+#updDot {{ color: {ACCENT}; font-size: 8pt; }}
+#updText {{ color: {TEXT}; font-weight: 600; }}
+QPushButton#updGo {{ background: {ACCENT}; color: #1A1206; font-weight: 700; border: none; border-radius: 7px; padding: 5px 14px; }}
+QPushButton#updGo:hover {{ background: {ACCENT_HI}; }}
+QPushButton#updGo:disabled {{ background: rgba(255,159,28,0.25); color: {MUTED}; }}
 QPushButton#chip {{
     background: {RAISED}; border-radius: 14px; padding: 5px 13px; font-size: 8.5pt; font-weight: 700; color: {MUTED};
 }}
