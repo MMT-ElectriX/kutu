@@ -130,6 +130,8 @@ QPushButton#ghost:hover {{ color: {TEXT}; }}
 QPushButton#link {{ color: {MUTED}; padding: 2px 2px; }}
 QPushButton#link:hover {{ color: {ACCENT_HI}; }}
 QPushButton#link:disabled {{ color: {FAINT}; }}
+QPushButton#supportLink {{ color: {SUBTLE}; background: transparent; border: none; padding: 2px 8px; font-size: 9pt; }}
+QPushButton#supportLink:hover {{ color: {ACCENT_HI}; }}
 QPushButton#chip {{
     background: {RAISED}; border-radius: 14px; padding: 5px 13px; font-size: 8.5pt; font-weight: 700; color: {MUTED};
 }}

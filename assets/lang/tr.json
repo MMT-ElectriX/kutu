@@ -261,5 +261,12 @@
   "cv_pick_file": "Dönüştürmek için bir dosya seç",
   "cv_pick_format": "Şimdi yukarıdan bir format seç",
   "cv_go": "{fmt} olarak dönüştür",
-  "err_generic": "Bir şeyler ters gitti. Nedenini Ayrıntılar'da görebilirsin."
+  "err_generic": "Bir şeyler ters gitti. Nedenini Ayrıntılar'da görebilirsin.",
+  "support": "Kutu'ya destek ol",
+  "about_title": "HAKKINDA",
+  "about_line": "Kutu {v} · ücretsiz ve açık kaynak (MIT)",
+  "about_github": "GitHub sayfası",
+  "about_report": "Sorun bildir",
+  "about_logs": "Kayıt klasörü",
+  "about_credits": "yt-dlp, FFmpeg, Deno, Qt ve Inter yazı tipi üzerine kurulu. Onları yapan herkese teşekkürler."
 }

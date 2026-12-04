@@ -261,5 +261,12 @@
   "cv_pick_file": "Elige un archivo para convertir",
   "cv_pick_format": "Ahora elige un formato arriba",
   "cv_go": "Convertir a {fmt}",
-  "err_generic": "Algo salió mal. Abre Detalles para ver por qué."
+  "err_generic": "Algo salió mal. Abre Detalles para ver por qué.",
+  "support": "Apoya a Kutu",
+  "about_title": "ACERCA DE",
+  "about_line": "Kutu {v} · gratis y de código abierto (MIT)",
+  "about_github": "Página de GitHub",
+  "about_report": "Informar de un problema",
+  "about_logs": "Carpeta de registros",
+  "about_credits": "Hecho con yt-dlp, FFmpeg, Deno, Qt y la fuente Inter. Gracias a todos los que los crean."
 }

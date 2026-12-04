@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from . import engine
 from .engine import KutuError, Runner
 from .history import History
+from . import ISSUES_URL, REPO_URL, SUPPORT_URL, __version__
 from .i18n import META, STRINGS, Tr, languages
 from .style import build_qss, dark_palette, load_fonts
 from .tools import APPROX_MB, Tools, http_bytes
@@ -75,7 +76,7 @@ def log_error(where: str = "", exc=None):
             p.unlink()
         with p.open("a", encoding="utf-8") as f:
             text = "".join(traceback.format_exception(*exc)) if exc else traceback.format_exc()
-            f.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} {where}\n{text}\n")
+            f.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} Kutu {__version__} {where}\n{text}\n")
     except Exception:
         pass
 
@@ -308,11 +309,24 @@ class KutuWindow(QMainWindow):
         self.update_btn.setObjectName("link")
         self.update_btn.setCursor(Qt.PointingHandCursor)
         self.update_btn.clicked.connect(lambda: self.check_updates(force_full=True))
-        foot.addWidget(self.save_label)
-        foot.addWidget(self.path_btn)
-        foot.addStretch(1)
-
-        foot.addWidget(self.tools_label)
+        # left | centre | right, with the centre in the true middle whatever the sides' widths
+        left, right = QHBoxLayout(), QHBoxLayout()
+        left.setSpacing(6)
+        right.setSpacing(6)
+        left.addWidget(self.save_label)
+        left.addWidget(self.path_btn)
+        left.addStretch(1)
+        self.support_btn = QPushButton()  # quiet, never a popup
+        self.support_btn.setObjectName("supportLink")
+        self.support_btn.setCursor(Qt.PointingHandCursor)
+        self.support_btn.setFocusPolicy(Qt.NoFocus)
+        self.support_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(SUPPORT_URL)))
+        right.addStretch(1)
+        right.addWidget(self.tools_label)
+        right.addWidget(self.update_btn)
+        foot.addLayout(left, 1)
+        foot.addWidget(self.support_btn)
+        foot.addLayout(right, 1)
         self.update_btn.hide()  # updates are automatic; the manual button lives in Settings
         outer.addLayout(foot)
         self.toasts = ToastStack(root)
@@ -844,9 +858,51 @@ class KutuWindow(QMainWindow):
         row.addWidget(self.set_versions, 1)
         row.addWidget(self.set_update_btn)
         lay.addLayout(row)
+
+        lay, self.set_about_head = section()
+        self.about_line = QLabel()
+        self.about_line.setObjectName("htitle")
+        self.about_line.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lay.addWidget(self.about_line)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.about_btns = []
+        for key, fn in (("about_github", lambda: QDesktopServices.openUrl(QUrl(REPO_URL))),
+                        ("about_report", self.report_problem),
+                        ("about_logs", self.open_logs_folder),
+                        ("support", lambda: QDesktopServices.openUrl(QUrl(SUPPORT_URL)))):
+            b = QPushButton()
+            b.setObjectName("secondary")
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(fn)
+            b.setProperty("tkey", key)
+            row.addWidget(b)
+            self.about_btns.append(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.about_credits = QLabel()
+        self.about_credits.setObjectName("tiny")
+        self.about_credits.setWordWrap(True)
+        lay.addWidget(self.about_credits)
         v.addWidget(card)
         v.addStretch(1)
         return self._scrollable(page)
+
+    def report_problem(self):
+        """GitHub's issue form, with what a bug report always needs already filled in."""
+        import platform
+        from urllib.parse import urlencode
+        body = (f"**What happened?**\n\n\n**What did you expect?**\n\n\n"
+                f"**The link or file type (if it's about one):**\n\n\n"
+                f"---\nKutu {__version__} · {platform.system()} {platform.release()} ({platform.version()})\n"
+                f"Tip: Settings → About → Logs folder has errors.txt; drag it in here if it exists.")
+        QDesktopServices.openUrl(QUrl(ISSUES_URL + "?" + urlencode({"body": body})))
+
+    def open_logs_folder(self):
+        from .tools import data_dir
+        p = data_dir() / "logs"
+        p.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(p)))
 
     def _retranslate_settings(self):
         t = self.t
@@ -877,6 +933,11 @@ class KutuWindow(QMainWindow):
         self.tray_note.setText(t("set_tray_note"))
         self.set_helpers_head.setText(t("set_helpers_title"))
         self.set_update_btn.setText(t("check_updates"))
+        self.set_about_head.setText(t("about_title"))
+        self.about_line.setText(t("about_line", v=__version__))
+        for b in self.about_btns:
+            b.setText(("♥  " if b.property("tkey") == "support" else "") + t(b.property("tkey")))
+        self.about_credits.setText(t("about_credits"))
 
     def _detect_gpu(self):
         if not self.tools.ffmpeg or self.gpu_detecting:
@@ -992,6 +1053,7 @@ class KutuWindow(QMainWindow):
             p.retranslate()
         # footer
         self.save_label.setText(t("save_to") + ":")
+        self.support_btn.setText("♥  " + t("support"))
         self.path_btn.setText(self._short_path(self.outdir))
         self.path_btn.setToolTip(self.outdir)
         self.update_btn.setText(t("check_updates"))
@@ -2395,7 +2457,7 @@ class KutuWindow(QMainWindow):
     def _on_job_end(self):
         ctx = self.job_ctx
         try:
-            self.history.log_path(ctx["id"]).write_text("\n".join(ctx["log"]), encoding="utf-8")
+            self.history.log_path(ctx["id"]).write_text("\n".join([f"Kutu {__version__}"] + ctx["log"]), encoding="utf-8")
         except OSError:
             pass
         ctx["panel"].finish()
@@ -2742,7 +2804,7 @@ class KutuWindow(QMainWindow):
         return {PAGE_HOME: self.home_focus, PAGE_DOWNLOAD: self.url, PAGE_CONVERT: self.drop}.get(page)
 
     def _settings_controls(self) -> list:
-        return [c for c in (self.set_change, self.gpu_toggle, self.tray_toggle, self.set_update_btn)
+        return [c for c in (self.set_change, self.gpu_toggle, self.tray_toggle, self.set_update_btn, *self.about_btns)
                 if c.isEnabled()]
 
     def _history_lists(self) -> list:

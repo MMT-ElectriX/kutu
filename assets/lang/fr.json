@@ -261,5 +261,12 @@
   "cv_pick_file": "Choisissez un fichier à convertir",
   "cv_pick_format": "Choisissez maintenant un format ci-dessus",
   "cv_go": "Convertir en {fmt}",
-  "err_generic": "Un problème est survenu. Ouvrez Détails pour savoir pourquoi."
+  "err_generic": "Un problème est survenu. Ouvrez Détails pour savoir pourquoi.",
+  "support": "Soutenir Kutu",
+  "about_title": "À PROPOS",
+  "about_line": "Kutu {v} · gratuit et open source (MIT)",
+  "about_github": "Page GitHub",
+  "about_report": "Signaler un problème",
+  "about_logs": "Dossier des journaux",
+  "about_credits": "Construit avec yt-dlp, FFmpeg, Deno, Qt et la police Inter. Merci à toutes les personnes qui les font."
 }

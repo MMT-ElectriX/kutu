@@ -261,5 +261,12 @@
   "cv_pick_file": "Pick a file to convert",
   "cv_pick_format": "Now choose a format above",
   "cv_go": "Convert to {fmt}",
-  "err_generic": "Something went wrong. Open Details to see why."
+  "err_generic": "Something went wrong. Open Details to see why.",
+  "support": "Support Kutu",
+  "about_title": "ABOUT",
+  "about_line": "Kutu {v} · free and open source (MIT)",
+  "about_github": "GitHub page",
+  "about_report": "Report a problem",
+  "about_logs": "Logs folder",
+  "about_credits": "Built on yt-dlp, FFmpeg, Deno, Qt and the Inter font. Thanks to everyone who makes them."
 }

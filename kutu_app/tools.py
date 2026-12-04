@@ -20,7 +20,9 @@ from typing import Callable, Optional
 
 IS_WIN = os.name == "nt"
 NO_WINDOW = 0x08000000 if IS_WIN else 0
-UA = {"User-Agent": "Kutu (https://github.com/MMT-ElectriX/kutu) media toolbox"}
+from . import REPO_URL, __version__
+
+UA = {"User-Agent": f"Kutu/{__version__} ({REPO_URL}) media toolbox"}
 
 SOURCES = {
     "yt-dlp": ("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe", None),

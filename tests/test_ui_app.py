@@ -110,9 +110,9 @@ def test_settings_keyboard(window, pump):
     assert w.stack.currentIndex() == ui.PAGE_SETTINGS
     key(pump, Qt.Key_Down)
     assert focus_name(w) == "set_change"
-    for _ in range(5):
+    for _ in range(12):
         key(pump, Qt.Key_Down)
-    assert focus_name(w) == "set_update_btn", "Down stops at the last control"
+    assert QApplication.focusWidget() is w.about_btns[-1], "Down stops at the last control"
     while focus_name(w) != "tray_toggle":
         key(pump, Qt.Key_Up)
     before = w.tray_toggle.isChecked()
@@ -247,3 +247,20 @@ def test_language_menu(window, pump, monkeypatch):
 
 def test_default_language_is_one_kutu_speaks():
     assert ui.default_lang() in STRINGS
+
+
+def test_version_everywhere(window, pump, monkeypatch):
+    import re as _re
+    from kutu_app import ISSUES_URL, __version__, tools
+    assert _re.fullmatch(r"\d+\.\d+\.\d+", __version__)
+    assert f"Kutu/{__version__}" in tools.UA["User-Agent"]
+    w = window
+    w.go(ui.PAGE_SETTINGS)
+    pump(0.3)
+    assert __version__ in w.about_line.text()
+    opened = []
+    monkeypatch.setattr(ui.QDesktopServices, "openUrl", staticmethod(lambda u: opened.append(u.toString())))
+    w.report_problem()
+    assert opened[-1].startswith(ISSUES_URL) and __version__ in ui.QUrl(opened[-1]).query(ui.QUrl.FullyDecoded)
+    w.support_btn.click()
+    assert "buymeacoffee" in opened[-1]

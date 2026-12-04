@@ -1,2 +1,7 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Line endings: LF everywhere (what Python, JSON and GitHub expect), CRLF for Windows batch files
+# (cmd.exe can misread LF-only .bat files). Without this, Git on Windows warns on every file.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.ico binary
+*.otf binary
