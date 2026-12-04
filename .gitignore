@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+setup_log.txt
+build_log.txt
+kutu_crash.txt
+tests/.media/
+*.spec
+.pytest_cache/

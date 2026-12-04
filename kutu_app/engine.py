@@ -1,0 +1,1233 @@
+"""Kutu engine: builds the commands, runs them, names the results.
+
+No Qt in here on purpose, so the logic can be tested on its own.
+Every job works in its own fresh temp folder and only moves finished files
+into the user's folder, so jobs can never see, reuse or overwrite each other's files.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+import uuid
+from pathlib import Path
+from typing import Callable, Optional
+
+from .tools import IS_WIN, NO_WINDOW, Tools, app_dir, data_dir, kill_tree  # noqa: F401 (re-exported)
+
+# Popen options so a cancel can take down the whole process tree
+_GROUP = {} if IS_WIN else {"start_new_session": True}
+
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".ico", ".jfif"}
+AUDIO_EXT = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wma"}
+VIDEO_EXT = {".mp4", ".mkv", ".webm", ".mov", ".avi", ".flv", ".wmv", ".m4v", ".3gp", ".ts"}
+
+VIDEO_FORMATS = ["mp4", "mkv", "mov"]
+AUDIO_FORMATS = ["mp3", "m4a", "wav", "flac", "opus"]
+TARGETS = {
+    "image": ["png", "jpg", "webp"],
+    "video": ["mp4", "mkv", "mov", "gif", "mp3", "m4a", "wav", "flac", "opus"],
+    "audio": ["mp3", "m4a", "wav", "flac", "opus"],
+}
+FORMAT_GROUPS = [("image", ["png", "jpg", "webp"]),
+                 ("video", ["mp4", "mkv", "mov", "gif"]),
+                 ("audio", ["mp3", "m4a", "wav", "flac", "opus"])]
+GROUPS_FOR = {None: ["image", "video", "audio"], "image": ["image"],
+              "video": ["video", "audio"], "audio": ["audio"]}
+SPEEDS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+FALLBACK_HEIGHTS = [2160, 1440, 1080, 720, 480]
+
+AUDIO_ENC = {
+    "mp3": ["-c:a", "libmp3lame", "-q:a", "0"],
+    "m4a": ["-c:a", "aac", "-b:a", "256k"],
+    "wav": ["-c:a", "pcm_s16le"],
+    "flac": ["-c:a", "flac"],
+    "opus": ["-c:a", "libopus", "-b:a", "192k"],
+}
+AUDIO_KBPS = {"mp3": 245, "m4a": 256, "opus": 192, "wav": 1411, "flac": 900}  # rough output size estimate
+
+
+FOLDERS = {"video": "Videos", "audio": "Audio", "image": "Images"}
+
+
+def out_folder(root: Path, fmt: str) -> Path:
+    """Downloads\\Kutu\\Videos, ...\\Audio, ...\\Images — picked by what the output file is."""
+    fmt = fmt.lower()
+    kind = "video" if fmt in VIDEO_FORMATS else "audio" if fmt in AUDIO_FORMATS else "image"
+    return Path(root) / FOLDERS[kind]
+
+
+def asset_dir() -> Path:
+    import sys
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", app_dir())) / "assets"
+    return app_dir() / "assets"
+
+
+# --------------------------------------------------------------------------- errors
+
+class KutuError(Exception):
+    """key is an i18n key for a friendly message; detail is the raw tail of the log."""
+
+    def __init__(self, key: str, detail: str = ""):
+        super().__init__(key)
+        self.key = key
+        self.detail = detail
+
+
+class Cancelled(Exception):
+    pass
+
+
+ERROR_PATTERNS = [
+    # YouTube limiting this internet connection (too many requests): not the video, not Kutu
+    (r"Sign in to confirm you.re not a bot|HTTP Error 429|Too Many Requests", "err_bot"),
+    (r"confirm your age|age-restricted|inappropriate for some users", "err_age"),
+    (r"--cookies|members-only|Join this channel", "err_private"),
+    (r"No supported JavaScript runtime", "err_js"),
+    (r"Incomplete YouTube ID|looks truncated", "err_truncated"),
+    (r"Unsupported URL|is not a valid URL", "err_url"),
+    (r"Private video|This video is private|login required|rate-limit reached", "err_private"),
+    (r"Video unavailable|has been removed|not available in your country|HTTP Error 404", "err_unavailable"),
+    (r"HTTP Error 403|Requested format is not available|nsig extraction failed|Unable to extract", "err_update"),
+    (r"getaddrinfo failed|Name or service not known|timed out|Connection refused|Failed to resolve", "err_network"),
+    (r"No space left on device|not enough space on the disk", "err_disk"),
+    (r"Permission denied|Access is denied", "err_permission"),
+]
+
+
+def classify(text: str) -> str:
+    for pattern, key in ERROR_PATTERNS:
+        if re.search(pattern, text, re.IGNORECASE):
+            return key
+    return "err_generic"
+
+
+# --------------------------------------------------------------------------- runner
+
+PROGRESS_LINE = re.compile(r"^(out_time|frame|fps|bitrate|total_size|speed|progress|dup_frames|drop_frames|stream_|size=)")
+
+
+class Runner:
+    """Runs external commands one at a time, streams lines, supports cancel."""
+
+    def __init__(self, on_log: Callable[[str], None] = print,
+                 on_progress: Callable[[Optional[float], str], None] = lambda p, s: None):
+        self.on_log = on_log
+        self.on_progress = on_progress
+        self._proc: Optional[subprocess.Popen] = None
+        self.cancelled = False
+        self.warnings: list[str] = []
+        self.last_code = 0
+
+    def cancel(self):
+        self.cancelled = True
+        if self._proc:
+            try:
+                kill_tree(self._proc)
+            except OSError:
+                pass
+
+    def check(self):
+        if self.cancelled:
+            raise Cancelled()
+
+    def run(self, cmd: list[str], on_line: Callable[[str], None] = lambda l: None, check: bool = True) -> list[str]:
+        self.check()
+        self.on_log("$ " + " ".join(_quote(c) for c in cmd))
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+        self._proc = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+            text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW, env=env, **_GROUP,
+        )
+        tail: list[str] = []
+        assert self._proc.stdout
+        for raw in self._proc.stdout:
+            line = raw.rstrip("\r\n")
+            if not line:
+                continue
+            tail = (tail + [line])[-25:]
+            if not (line.startswith("KUTU|") or PROGRESS_LINE.match(line)):
+                self.on_log(line)
+            on_line(line)
+        code = self._proc.wait()
+        self._proc = None
+        self.check()
+        self.last_code = code
+        if code != 0 and check:
+            text = "\n".join(tail)
+            raise KutuError(classify(text), text)
+        return tail
+
+
+def _quote(s: str) -> str:
+    return f'"{s}"' if (" " in s or not s) else s
+
+
+# --------------------------------------------------------------------------- helpers
+
+def kind_of(path: str | Path) -> Optional[str]:
+    ext = Path(path).suffix.lower()
+    if ext in IMAGE_EXT:
+        return "image"
+    if ext in AUDIO_EXT:
+        return "audio"
+    if ext in VIDEO_EXT:
+        return "video"
+    return None
+
+
+def unique_path(p: Path) -> Path:
+    if not p.exists():
+        return p
+    i = 2
+    while True:
+        cand = p.with_name(f"{p.stem} ({i}){p.suffix}")
+        if not cand.exists():
+            return cand
+        i += 1
+
+
+def looks_like_url(text: str) -> bool:
+    return bool(re.match(r"^\s*https?://\S+\s*$", text or ""))
+
+
+WIN_RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
+MAX_PATH = 240  # Windows' classic limit is 260; leave room for " (2)" and friends
+
+
+def safe_name(s: str, limit: int = 150) -> str:
+    s = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", s or "")
+    s = re.sub(r"\s+", " ", s).strip().rstrip(". ")
+    s = s[:limit].rstrip(". ") or "download"
+    if s.split(".")[0].lower() in WIN_RESERVED:  # Windows refuses files called CON, NUL, COM1…
+        s = "_" + s
+    return s
+
+
+def fit_path(folder: Path, title: str, tags: list[str], ext: str) -> Path:
+    """Folder + 'Title [tags].ext', shortening the title so the whole path stays under MAX_PATH.
+    Explorer, Premiere and friends still choke on longer paths."""
+    room = MAX_PATH - len(str(folder)) - 1
+    t = [x for x in tags if x]
+    suffix = (f" [{', '.join(t)}]" if t else "") + f".{ext}"
+    limit = max(20, min(150, room - len(suffix)))
+    return folder / f"{safe_name(title, limit)}{suffix}"
+
+
+def res_label(h: Optional[int]) -> str:
+    if not h:
+        return ""
+    return "8K" if h >= 4320 else ("4K" if h >= 2160 else f"{h}p")
+
+
+def name_tags(path) -> list[str]:
+    """Tags Kutu put in a file name: 'Title [1080p, 2x].mp4' -> ['1080p', '2x']."""
+    m = re.search(r" \[([^\[\]]+)\]$", Path(path).stem)
+    return [x.strip() for x in m.group(1).split(",")] if m else []
+
+
+def speed_tag(speed: float) -> str:
+    return "" if speed == 1.0 else f"{speed:g}x"
+
+
+
+
+def fmt_size(b: Optional[float]) -> str:
+    if not b:
+        return ""
+    mb = b / 1_000_000
+    if mb < 1:
+        return f"{max(1, round(b / 1000))} KB"
+    return f"{mb / 1000:.1f} GB" if mb >= 1000 else f"{mb:.0f} MB" if mb >= 10 else f"{mb:.1f} MB"
+
+
+def fmt_duration(sec: Optional[float]) -> str:
+    if not sec:
+        return ""
+    sec = int(sec)
+    h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def clock(sec: Optional[float]) -> str:
+    """0 → '0:00', 112 → '1:52', 3723 → '1:02:03' (fmt_duration, but 0 is a real time here)."""
+    if not sec:
+        return "0:00"
+    frac = round(sec - int(sec), 2)
+    return fmt_duration(sec) + (f"{frac:.2f}".rstrip("0")[1:] if frac else "")
+
+
+def cut_tag(cut: Optional[tuple]) -> str:
+    """For file names (no ':' on Windows): (5, 112) → '0m05s-1m52s', (5, None) → '0m05s-end'."""
+    if not cut:
+        return ""
+
+    def one(sec):
+        sec = int(sec or 0)
+        h, m, x = sec // 3600, sec % 3600 // 60, sec % 60
+        return (f"{h}h{m:02d}m" if h else f"{m}m") + f"{x:02d}s"
+    start, end = cut
+    return f"{one(start)}-{one(end) if end is not None else 'end'}"
+
+
+def check_cut(cut: Optional[tuple], duration: Optional[float]) -> Optional[tuple]:
+    """Validated (start, end) in seconds, or None for 'the whole thing'. An end past the end
+    just means 'to the end'. Raises KutuError with a user-facing key when it can't work."""
+    if not cut:
+        return None
+    start, end = cut
+    start = start or 0.0
+    if duration and end is not None and end >= duration:
+        end = None
+    if end is not None and end <= start:
+        raise KutuError("err_cut_range")
+    if duration and start >= duration:
+        raise KutuError("err_cut_past")
+    if not start and end is None:
+        return None
+    return (start, end)
+
+
+def atempo_chain(speed: float) -> str:
+    """atempo only accepts 0.5–2.0 per instance on older FFmpeg builds, so chain it."""
+    parts = []
+    s = speed
+    while s > 2.0:
+        parts.append("atempo=2.0")
+        s /= 2.0
+    while s < 0.5:
+        parts.append("atempo=0.5")
+        s /= 0.5
+    parts.append(f"atempo={s:g}")
+    return ",".join(parts)
+
+
+def new_work_dir() -> Path:
+    d = data_dir() / "work" / uuid.uuid4().hex[:12]
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def clean_old_work():
+    """Leftovers from a crash or a killed Kutu."""
+    shutil.rmtree(data_dir() / "work", ignore_errors=True)
+
+
+def probe(tools: Tools, path: Path) -> dict:
+    info = {"v": None, "a": None, "w": None, "h": None, "fps": None, "duration": None}
+    if not tools.ffprobe:
+        return info
+    try:
+        out = subprocess.run(
+            [tools.ffprobe, "-v", "error", "-show_entries",
+             "stream=codec_type,codec_name,width,height,r_frame_rate:format=duration", "-of", "json", str(path)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            creationflags=NO_WINDOW, timeout=60,
+        ).stdout
+        data = json.loads(out or "{}")
+    except Exception:
+        return info
+    for s in data.get("streams", []):
+        t = s.get("codec_type")
+        if t == "video" and info["v"] is None and s.get("codec_name") not in ("mjpeg", "png"):  # skip cover art
+            info["v"], info["w"], info["h"] = s.get("codec_name"), s.get("width"), s.get("height")
+            try:
+                num, den = (s.get("r_frame_rate") or "0/1").split("/")
+                info["fps"] = float(num) / float(den) if float(den) else None
+            except ValueError:
+                pass
+        elif t == "audio" and info["a"] is None:
+            info["a"] = s.get("codec_name")
+    try:
+        info["duration"] = float(data.get("format", {}).get("duration"))
+    except (TypeError, ValueError):
+        pass
+    return info
+
+
+def frame_jpeg(tools: Tools, path: Path, at: float = 1.0) -> Optional[bytes]:
+    """One frame as JPEG bytes, for the history thumbnail of a converted video."""
+    if not tools.ffmpeg:
+        return None
+    try:
+        p = subprocess.run([tools.ffmpeg, "-v", "error", "-ss", f"{at:.2f}", "-i", str(path), "-frames:v", "1",
+                            "-vf", "scale=384:-2", "-f", "image2pipe", "-c:v", "mjpeg", "-"],
+                           capture_output=True, creationflags=NO_WINDOW, timeout=15)
+        return p.stdout or None
+    except Exception:
+        return None
+
+
+def short_side(w, h) -> Optional[int]:
+    """'1080p' means the short side, so vertical Shorts/TikToks are labelled right too."""
+    if w and h:
+        return min(w, h)
+    return h or None
+
+
+# --------------------------------------------------------------------------- H.264 encoder choice
+# Hardware encoders are a separate chip on the GPU: far faster than x264 even on modest cards,
+# but a bit less efficient per MB, so they get a generous quality target (bigger files, same look).
+GPU_ENCODERS = [
+    ("nvenc", "NVIDIA", ["-c:v", "h264_nvenc", "-preset", "p4", "-tune", "hq", "-rc", "vbr", "-cq", "19", "-b:v", "0",
+                         "-pix_fmt", "yuv420p"]),
+    ("amf", "AMD", ["-c:v", "h264_amf", "-quality", "balanced", "-rc", "cqp", "-qp_i", "18", "-qp_p", "18",
+                    "-pix_fmt", "yuv420p"]),
+    ("qsv", "Intel", ["-c:v", "h264_qsv", "-global_quality", "20", "-preset", "medium", "-pix_fmt", "nv12"]),
+]
+_video_encoder: Optional[str] = None  # None = processor (libx264)
+
+
+def set_video_encoder(key: Optional[str]):
+    global _video_encoder
+    _video_encoder = key
+
+
+def detect_gpu_encoder(tools: Tools) -> Optional[str]:
+    """Try a tiny real encode with each hardware encoder; the first that works wins.
+    (Being compiled into FFmpeg isn't enough: the GPU and driver have to actually be there.)"""
+    if not tools.ffmpeg:
+        return None
+    for key, _vendor, args in GPU_ENCODERS:
+        try:
+            p = subprocess.run([tools.ffmpeg, "-hide_banner", "-v", "error", "-f", "lavfi", "-i",
+                                "testsrc2=s=640x360:d=0.5", *args, "-f", "null", "-"],
+                               capture_output=True, creationflags=NO_WINDOW, timeout=20)
+            if p.returncode == 0:
+                return key
+        except Exception:
+            pass
+    return None
+
+
+def gpu_vendor(key: Optional[str]) -> str:
+    return next((v for k, v, _ in GPU_ENCODERS if k == key), "")
+
+
+def _h264_args(key: Optional[str], crf: int) -> list[str]:
+    if key:
+        return next(a for k, _v, a in GPU_ENCODERS if k == key)
+    return ["-c:v", "libx264", "-crf", str(crf), "-preset", "fast", "-pix_fmt", "yuv420p"]
+
+
+def encode_h264(runner: Runner, tools: Tools, build: Callable[[list[str]], list[str]], crf: int,
+                duration: Optional[float], label: str):
+    """build(video_codec_args) -> full FFmpeg args. Uses the GPU if one was found; if the GPU
+    encode fails for any reason, says so in the log and redoes it on the processor."""
+    key = _video_encoder
+    if key:
+        try:
+            runner.on_log(f"Encoding H.264 on the graphics card ({gpu_vendor(key)}).")
+            return run_ffmpeg(runner, tools, build(_h264_args(key, crf)), duration, label)
+        except KutuError:
+            runner.check()  # a cancel is a cancel, not a GPU failure
+            runner.on_log("The graphics card encoder failed; doing it on the processor instead.")
+    run_ffmpeg(runner, tools, build(_h264_args(None, crf)), duration, label)
+
+
+def run_ffmpeg(runner: Runner, tools: Tools, args: list[str], duration: Optional[float], label: str):
+    if not tools.ffmpeg:
+        raise KutuError("err_no_ffmpeg")
+    cmd = [tools.ffmpeg, "-hide_banner", "-y", "-nostats", "-progress", "pipe:1"] + args
+
+    state = {"t": 0.0, "speed": None}
+
+    def on_line(line: str):
+        m = re.match(r"^out_time_(?:us|ms)=(\d+)", line)
+        if m and duration:
+            state["t"] = int(m.group(1)) / 1_000_000
+            pct = min(99.0, state["t"] / duration * 100)
+            extra = ""
+            if state["speed"]:
+                left = max(0, duration - state["t"]) / state["speed"]
+                extra = f"ETA {int(left // 60)}:{int(left % 60):02d}"
+            runner.on_progress(pct, label + ("|" + extra if extra else ""))
+        m = re.match(r"^speed=\s*([\d.]+)x", line)
+        if m and float(m.group(1)) > 0:
+            state["speed"] = float(m.group(1))
+
+    runner.on_progress(0 if duration else None, label)
+    t0 = time.monotonic()
+    runner.run(cmd, on_line)
+    enc = next((a for k, a in zip(args, args[1:]) if k == "-c:v"), "")
+    runner.on_log(f"⏱ FFmpeg step took {fmt_duration(time.monotonic() - t0) or '0:00'}"
+                  + (f" ({enc}, {state['speed']:g}× realtime)" if enc and state["speed"] else ""))
+
+
+# --------------------------------------------------------------------------- info / preview
+
+def fetch_info(tools: Tools, url: str, register: Callable[[subprocess.Popen], None] = lambda p: None) -> dict:
+    """Metadata only (title, thumbnail URL, every available format with sizes). Nothing is downloaded."""
+    if not tools.ytdlp:
+        raise KutuError("err_no_ytdlp")
+    cmd = [tools.ytdlp, "-J", "--no-playlist", "--flat-playlist", "--no-warnings", "--encoding", "utf-8"]
+    cmd += tools.js_args() + [url]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                         text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW,
+                         env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1"), **_GROUP)
+    register(p)
+    try:
+        out, err = p.communicate(timeout=90)
+    except subprocess.TimeoutExpired:
+        kill_tree(p)
+        p.communicate()
+        raise KutuError("err_network", "yt-dlp took longer than 90 s to answer.")
+    if p.returncode != 0:
+        raise KutuError(classify(err), err[-2000:])
+    data = json.loads(out)
+    data["_kutu_fetched"] = time.time()
+    return data
+
+
+def _fsize(f: dict, dur: Optional[float]) -> tuple[Optional[float], bool]:
+    s = f.get("filesize")
+    if s:
+        return s, False
+    s = f.get("filesize_approx")
+    if s:
+        return s, True
+    if f.get("tbr") and dur:
+        return f["tbr"] * 1000 / 8 * dur, True
+    return None, True
+
+
+def _codec_rank(f: dict) -> int:
+    """yt-dlp's default preference when no codec is forced: AV1 > VP9 > H.265 > H.264."""
+    v = str(f.get("vcodec"))
+    for rank, prefix in ((4, "av01"), (3, "vp09"), (3, "vp9"), (2, "hev"), (2, "hvc"), (1, "avc")):
+        if v.startswith(prefix):
+            return rank
+    return 0
+
+
+def _best_audio(fmts: list, edit_friendly: bool) -> Optional[dict]:
+    auds = [f for f in fmts if f.get("vcodec") in (None, "none") and f.get("acodec") not in (None, "none")]
+    if edit_friendly:
+        auds = [f for f in auds if str(f.get("acodec")).startswith("mp4a")] or auds
+    return max(auds, key=lambda f: f.get("abr") or f.get("tbr") or 0, default=None)
+
+
+def summarize(info: dict, edit_friendly: bool = True) -> dict:
+    """What the preview card and quality list need."""
+    is_pl = info.get("_type") == "playlist"
+    dur = info.get("duration")
+    s = {
+        "title": info.get("title") or info.get("id") or "?",
+        "uploader": info.get("uploader") or info.get("channel") or info.get("extractor_key") or "",
+        "duration": dur,
+        "playlist": is_pl,
+        "count": len(info.get("entries") or []) if is_pl else 0,
+        "entries": [{"index": i + 1, "title": e.get("title") or e.get("id") or "?",
+                     "duration": e.get("duration"),
+                     "available": not str(e.get("title") or "").startswith(("[Private", "[Deleted"))}
+                    for i, e in enumerate(info.get("entries") or []) if isinstance(e, dict)] if is_pl else [],
+        "thumb": pick_thumb(info),
+        "heights": [],     # [(short_side, bytes|None, approx)]
+        "audio_bytes": None,
+        "audio_sizes": {},  # source size per codec that can be copied without re-encoding
+    }
+    if is_pl:
+        return s
+    fmts = info.get("formats") or []
+    vids = [f for f in fmts if f.get("vcodec") not in (None, "none") and short_side(f.get("width"), f.get("height"))]
+    audio = _best_audio(fmts, edit_friendly)
+    a_size, a_approx = _fsize(audio, dur) if audio else (None, True)
+    s["audio_bytes"] = a_size
+    auds = [f for f in fmts if f.get("vcodec") in (None, "none") and f.get("acodec") not in (None, "none")]
+    for key, pref in (("m4a", "mp4a"), ("opus", "opus")):
+        c = [f for f in auds if str(f.get("acodec")).startswith(pref)]
+        if c:
+            s["audio_sizes"][key] = _fsize(max(c, key=lambda f: f.get("abr") or f.get("tbr") or 0), dur)[0]
+    by_h: dict[int, list] = {}
+    for f in vids:
+        by_h.setdefault(short_side(f.get("width"), f.get("height")), []).append(f)
+    for h in sorted(by_h, reverse=True):
+        cands = by_h[h]
+        if edit_friendly:
+            cands = [f for f in cands if str(f.get("vcodec")).startswith(("avc1", "h264"))] or cands
+        f = max(cands, key=lambda f: (f.get("fps") or 0, 0 if edit_friendly else _codec_rank(f), f.get("tbr") or 0))
+        size, approx = _fsize(f, dur)
+        if f.get("acodec") in (None, "none"):
+            size = size + a_size if (size and a_size) else None
+            approx = approx or a_approx
+        s["heights"].append((h, size, approx))
+    return s
+
+
+def audio_estimate(summary: dict, fmt: str) -> Optional[float]:
+    dur = summary.get("duration")
+    if fmt in AUDIO_KBPS and dur:
+        return AUDIO_KBPS[fmt] * 1000 / 8 * dur
+    return (summary.get("audio_sizes") or {}).get(fmt) or summary.get("audio_bytes")
+
+
+def pick_thumb(info: dict) -> Optional[str]:
+    thumbs = [t for t in (info.get("thumbnails") or []) if t.get("url")]
+    sized = [t for t in thumbs if t.get("width") and 320 <= t["width"] <= 960]
+    if sized:
+        sized.sort(key=lambda t: (not t["url"].split("?")[0].endswith(".jpg"), t["width"]))
+        return sized[0]["url"]
+    return info.get("thumbnail") or (thumbs[-1]["url"] if thumbs else None)
+
+
+# --------------------------------------------------------------------------- jobs: download
+
+def _ytdlp_base(tools: Tools, work: Path) -> list[str]:
+    if not tools.ytdlp:
+        raise KutuError("err_no_ytdlp")
+    cmd = [
+        tools.ytdlp,
+        "--newline", "--progress", "--color", "no_color", "--encoding", "utf-8",
+        "--progress-template", "download:KUTU|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(info.playlist_index)s|%(info.n_entries)s",
+        "--print", "after_move:KUTUFILE|%(filepath)s",
+        "--no-mtime", "--windows-filenames", "--no-playlist", "--force-overwrites",
+        "-P", str(work), "-o", "%(title).150B.%(ext)s",
+    ]
+    if tools.ffmpeg:
+        cmd += ["--ffmpeg-location", str(Path(tools.ffmpeg).parent)]
+    return cmd + tools.js_args()
+
+
+def _source_args(url: str, info: Optional[dict], work: Path) -> list[str]:
+    """Reuse the info we already fetched for the preview (saves the 3–5 s re-extraction),
+    unless it's old enough that the stream links may have expired."""
+    if info and info.get("_type") != "playlist" and time.time() - info.get("_kutu_fetched", 0) < 20 * 60:
+        p = work / "info.json"
+        p.write_text(json.dumps(info), encoding="utf-8")
+        return ["--load-info-json", str(p)]
+    return [url]
+
+
+def _playlist_args(cmd: list[str], url: str, items: Optional[list[int]]) -> list[str]:
+    """Selected playlist entries (1-based, as listed in the preview)."""
+    cmd = [c for c in cmd if c != "--no-playlist"]
+    return cmd + ["--yes-playlist", "--ignore-errors", "--playlist-items", ",".join(map(str, items)), url]
+
+
+def use_sections(cut: Optional[tuple], duration: Optional[float], video: bool) -> bool:
+    """Download only the range, or the whole thing and cut locally? Fetching a range goes through
+    FFmpeg, which YouTube serves far slower than yt-dlp's own downloader. So ranges are only worth
+    it when they skip a lot: a minute out of a long stream. Medium cuts download whole, then get
+    cut, sped up and re-encoded in one local pass (which can use the graphics card)."""
+    if not cut:
+        return False
+    if not duration:
+        return True  # unknown length (live, odd sites): don't risk downloading hours
+    length = (cut[1] if cut[1] is not None else duration) - (cut[0] or 0)
+    skipped = duration - length
+    if not video:
+        return skipped >= 3600  # audio is small: whole-file downloads are cheap
+    return skipped >= 1800 or (duration >= 1200 and length <= 0.15 * duration)
+
+
+def _section_args(cut: Optional[tuple], video: bool, speed: float = 1.0) -> list[str]:
+    """Download only part of it. yt-dlp lets FFmpeg fetch just that range; forcing keyframes at the
+    cuts makes FFmpeg re-encode the edges so the clip starts and ends on the exact second you typed
+    (a plain copy can only start at the nearest keyframe, often a few seconds early)."""
+    if not cut:
+        return []
+    start, end = cut
+    spec = f"*{start or 0:.3f}-{f'{end:.3f}' if end is not None else 'inf'}"
+    enc = ("-c:v libx264 -crf 16 -preset veryfast -pix_fmt yuv420p -c:a aac -b:a 256k -f matroska" if video
+           else "-vn -c:a flac -f matroska")  # audio: lossless in between, the final format comes after
+    if speed != 1.0:  # the speed change rides along in the same encode
+        enc = (f"-vf setpts=PTS/{speed:g} " if video else "") + f"-af {atempo_chain(speed)} " + enc
+    # --no-quiet: --print implies quiet, which would silence FFmpeg and with it the progress
+    return ["--no-quiet", "--download-sections", spec, "--force-keyframes-at-cuts", "--downloader-args",
+            "ffmpeg_o:" + enc]
+
+
+TIME_RE = re.compile(r"time=(\d+):(\d+):(\d+(?:\.\d+)?)")
+
+
+def _run_ytdlp(runner: Runner, cmd: list[str], expected: int = 1, length: Optional[float] = None) -> list[Path]:
+    files: list[Path] = []
+    seen: list[str] = []
+
+    def on_line(line: str):
+        m = TIME_RE.search(line) if length else None
+        if m:  # section downloads run through FFmpeg, which reports time instead of percent
+            t = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+            runner.on_progress(min(99.0, t / length * 100), "st_downloading")
+            return
+        if line.startswith("KUTUFILE|"):
+            files.append(Path(line.split("|", 1)[1]))
+        elif line.startswith("KUTU|"):
+            fields = line.split("|")
+            m = re.search(r"([\d.]+)%", fields[1] if len(fields) > 1 else "")
+            if m:
+                speed = fields[2].strip() if len(fields) > 2 else ""
+                eta = fields[3].strip() if len(fields) > 3 else ""
+                idx = fields[4].strip() if len(fields) > 4 else ""
+                n = fields[5].strip() if len(fields) > 5 else ""
+                if idx.isdigit() and idx not in seen:
+                    seen.append(idx)
+                total = expected if expected > 1 else (int(n) if n.isdigit() else 0)
+                item = f"{max(1, len(seen))}/{total}" if total > 1 else ""
+                extra = "  ·  ".join(x for x in (item, speed, eta and f"ETA {eta}") if x and "Unknown" not in x and x != "N/A")
+                runner.on_progress(float(m.group(1)), "st_downloading" + ("|" + extra if extra else ""))
+        elif "[Merger]" in line or "[ExtractAudio]" in line:
+            runner.on_progress(None, "st_merging")
+
+    runner.on_progress(None, "st_starting")
+    t0 = time.monotonic()
+    tail = runner.run(cmd, on_line, check=expected <= 1)
+    files = [f for f in dict.fromkeys(files) if f.exists()]
+    size = sum(f.stat().st_size for f in files)
+    took = time.monotonic() - t0
+    runner.on_log(f"⏱ Download took {fmt_duration(took) or '0:00'} ({fmt_size(size)}"
+                  + (f", {fmt_size(size / took)}/s)" if took > 1 else ")"))
+    if not files:
+        text = "\n".join(tail)
+        raise KutuError(classify(text) if runner.last_code else "err_generic",
+                        text or "yt-dlp finished but no file was produced.")
+    if expected > 1 and len(files) < expected:
+        runner.warnings.append(f"{expected - len(files)}")  # some entries were private/removed
+    return files
+
+
+def download_video(runner: Runner, tools: Tools, url: str, outdir: Path,
+                   max_height: Optional[int] = None, edit_friendly: bool = True,
+                   speed: float = 1.0, fmt: str = "mp4", info: Optional[dict] = None,
+                   items: Optional[list[int]] = None, cut: Optional[tuple] = None,
+                   fit_mb: Optional[float] = None, force: bool = False) -> list[Path]:
+    """Highest available quality up to max_height (never lowered to get a codec).
+
+    Streams are merged into MKV in the work folder (MKV accepts every codec), then one FFmpeg
+    pass produces the final container: copy when possible, H.264/AAC when edit-friendly
+    (or MOV) needs it, plus the speed change.
+    """
+    outdir.mkdir(parents=True, exist_ok=True)
+    work = new_work_dir()
+    try:
+        sort = [f"res:{max_height}" if max_height else "res"]
+        if edit_friendly or fmt == "mov":
+            sort += ["vcodec:h264", "acodec:aac"]
+        cmd = _ytdlp_base(tools, work) + ["-f", "bv*+ba/b", "-S", ",".join(sort),
+                                          "--merge-output-format", "mkv"]
+        local_cut, local_speed = None, speed
+        if items:
+            cut = None  # one range for a whole playlist makes no sense
+            files = _run_ytdlp(runner, _playlist_args(cmd, url, items), len(items))
+        else:
+            dur = (info or {}).get("duration")
+            cut = check_cut(cut, dur)
+            if use_sections(cut, dur, True):  # cut and speed happen while downloading
+                runner.on_log("Downloading only the part you picked.")
+                files = _run_ytdlp(runner, cmd + _section_args(cut, True, speed) + _source_args(url, info, work),
+                                   length=_cut_length(cut, info))
+                local_speed = 1.0
+            else:  # whole file at full speed; cut + speed + codec later in one local pass
+                if cut:
+                    runner.on_log("Downloading the whole video, then cutting it here (faster for this length).")
+                files = _run_ytdlp(runner, cmd + _source_args(url, info, work))
+                local_cut = cut
+        out = []
+        for f in files:
+            if fit_mb and fmt in FIT_FORMATS and _fit_needed(tools, f, fit_mb, local_cut, local_speed):
+                # it'll be squeezed anyway: go straight from the download, one (two-pass) encode
+                f2 = f.with_name(f.stem + ".fit." + fmt)
+                fit_media(runner, tools, f, f2, fmt, fit_mb, local_cut, local_speed, force)
+                f.unlink(missing_ok=True)
+                squeezed = True
+            else:
+                f2 = _finish_video(runner, tools, f, edit_friendly or fmt == "mov", local_speed, fmt, local_cut)
+                f2, squeezed = fit_finished(runner, tools, f2, fmt, fit_mb, force)
+            p = probe(tools, f2)
+            tags = [res_label(short_side(p["w"], p["h"])), cut_tag(cut), speed_tag(speed),
+                    f"{fit_mb:g}MB" if squeezed else ""]
+            dest = unique_path(fit_path(outdir, f.stem, tags, fmt))
+            shutil.move(str(f2), dest)
+            out.append(dest)
+        return out
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _cut_input(cut: Optional[tuple], length: Optional[float]) -> tuple[list[str], Optional[float]]:
+    """FFmpeg input options for an exact cut (seek before -i + re-encode = frame-exact), and the new length."""
+    if not cut:
+        return [], length
+    start, end = cut
+    args = ["-ss", f"{start:.3f}"] if start else []
+    if end is not None:
+        args += ["-t", f"{end - (start or 0):.3f}"]
+    return args, ((end if end is not None else (length or 0)) - (start or 0)) or None
+
+
+def _finish_video(runner: Runner, tools: Tools, path: Path, edit_friendly: bool, speed: float, fmt: str,
+                  cut: Optional[tuple] = None) -> Path:
+    info = probe(tools, path)
+    need_v = info["v"] is not None and ((edit_friendly and info["v"] != "h264") or speed != 1.0 or bool(cut))
+    need_a = info["a"] is not None and ((edit_friendly and info["a"] not in ("aac", "mp3")) or speed != 1.0
+                                        or bool(cut))
+    if fmt in ("mp4", "mov") and info["a"] not in (None, "aac", "mp3", "opus", "alac"):
+        need_a = True  # e.g. vorbis can't go in MP4
+    if not (need_v or need_a) and path.suffix.lower() == "." + fmt:
+        return path
+    out = path.with_name(path.stem + ".kutu-out." + fmt)
+
+    pre, length = _cut_input(cut, info["duration"])
+
+    def build(vcodec: list[str]) -> list[str]:
+        args = pre + ["-i", str(path), "-map", "0:v:0?", "-map", "0:a:0?"]
+        if info["v"]:
+            if need_v:
+                vf = ["scale=trunc(iw/2)*2:trunc(ih/2)*2"]
+                if speed != 1.0:
+                    vf.insert(0, f"setpts=PTS/{speed:g}")
+                args += ["-vf", ",".join(vf)] + vcodec
+            else:
+                args += ["-c:v", "copy"]
+        if info["a"]:
+            if need_a:
+                if speed != 1.0:
+                    args += ["-af", atempo_chain(speed)]
+                args += ["-c:a", "aac", "-b:a", "192k"]
+            else:
+                args += ["-c:a", "copy"]
+        if fmt in ("mp4", "mov"):
+            args += ["-movflags", "+faststart"]
+        return args + [str(out)]
+
+    dur = length / speed if length else None
+    if need_v:
+        encode_h264(runner, tools, build, 17, dur, "st_encoding")
+    else:
+        run_ffmpeg(runner, tools, build([]), dur, "st_encoding" if need_a else "st_remux")
+    path.unlink(missing_ok=True)
+    final = path.with_suffix("." + fmt)
+    os.replace(out, final)
+    return final
+
+
+def _cut_length(cut: Optional[tuple], info: Optional[dict]) -> Optional[float]:
+    if not cut:
+        return None
+    end = cut[1] if cut[1] is not None else (info or {}).get("duration")
+    return (end - (cut[0] or 0)) if end else None
+
+
+def download_audio(runner: Runner, tools: Tools, url: str, outdir: Path, speed: float = 1.0,
+                   fmt: str = "mp3", info: Optional[dict] = None, items: Optional[list[int]] = None,
+                   cut: Optional[tuple] = None, fit_mb: Optional[float] = None, force: bool = False) -> list[Path]:
+    outdir.mkdir(parents=True, exist_ok=True)
+    if not tools.ffmpeg:
+        raise KutuError("err_no_ffmpeg")
+    work = new_work_dir()
+    try:
+        sel = {"m4a": "ba[acodec^=mp4a]/ba/b", "opus": "ba[acodec=opus]/ba/b"}.get(fmt, "ba/b")
+        base = _ytdlp_base(tools, work) + ["-f", sel]
+        extract = ["-x", "--audio-format", fmt, "--audio-quality", "0"]
+        local_cut, local_speed = None, speed
+        if items:
+            cut = None
+            post = speed != 1.0 or bool(fit_mb and fmt in FIT_FORMATS)
+            files = _run_ytdlp(runner, _playlist_args(base + ([] if post else extract), url, items), len(items))
+        else:
+            dur = (info or {}).get("duration")
+            cut = check_cut(cut, dur)
+            if use_sections(cut, dur, False):
+                files = _run_ytdlp(runner, base + extract + _section_args(cut, False, speed) +
+                                   _source_args(url, info, work), length=_cut_length(cut, info))
+                local_speed, post = 1.0, False
+            else:
+                local_cut = cut
+                post = bool(cut) or speed != 1.0 or bool(fit_mb and fmt in FIT_FORMATS)
+                # cut / speed / size: keep the original stream and encode once at the end
+                files = _run_ytdlp(runner, base + ([] if post else extract) + _source_args(url, info, work))
+        out = []
+        for f in files:
+            squeezed = False
+            if post:
+                f, squeezed = _finish_audio(runner, tools, f, fmt, local_cut, local_speed, fit_mb, force)
+            elif fit_mb:
+                f, squeezed = fit_finished(runner, tools, f, fmt, fit_mb, force)
+            stem = f.stem[:-4] if f.stem.endswith(".fit") else f.stem
+            tags = [cut_tag(cut), speed_tag(speed), f"{fit_mb:g}MB" if squeezed else ""]
+            dest = unique_path(fit_path(outdir, stem, tags, fmt))
+            shutil.move(str(f), dest)
+            out.append(dest)
+        return out
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _finish_audio(runner: Runner, tools: Tools, src: Path, fmt: str, cut: Optional[tuple], speed: float,
+                  fit_mb: Optional[float], force: bool) -> tuple[Path, bool]:
+    """Original audio stream → final format in one encode: cut, speed and size included."""
+    out = src.with_name(src.stem + ".kutu-out." + fmt)
+    if fit_mb and fmt in FIT_FORMATS and _fit_needed(tools, src, fit_mb, cut, speed, audio_fmt=fmt):
+        fit_media(runner, tools, src, out, fmt, fit_mb, cut, speed, force)
+        squeezed = True
+    else:
+        p = probe(tools, src)
+        pre, length = _cut_input(cut, p["duration"])
+        af = ["-af", atempo_chain(speed)] if speed != 1.0 else []
+        run_ffmpeg(runner, tools, pre + ["-i", str(src), "-vn", "-map", "0:a:0"] + af + AUDIO_ENC[fmt] + [str(out)],
+                   length / speed if length else None, "st_encoding")
+        squeezed = False
+        if fit_mb and fmt in FIT_FORMATS and out.stat().st_size > fit_limit(fit_mb):  # guessed wrong: squeeze
+            fit_media(runner, tools, src, out, fmt, fit_mb, cut, speed, force)
+            squeezed = True
+    src.unlink(missing_ok=True)
+    final = out.with_name(src.stem + "." + fmt)
+    os.replace(out, final)
+    return final, squeezed
+
+
+def _fit_needed(tools: Tools, src: Path, mb: float, cut: Optional[tuple], speed: float,
+                audio_fmt: Optional[str] = None) -> bool:
+    """Will the result clearly be over the limit? Then skip the normal encode and squeeze straight away."""
+    p = probe(tools, src)
+    dur = p["duration"]
+    if not dur:
+        return True
+    length = ((cut[1] if cut[1] is not None else dur) - (cut[0] or 0)) if cut else dur
+    if audio_fmt:  # the normal audio encode's rough bitrate
+        est = AUDIO_KBPS.get(audio_fmt, 256) * 1000 / 8 * length / speed
+    else:
+        est = src.stat().st_size * (length / dur) / speed
+    return est > fit_limit(mb) * 1.05
+
+
+# --------------------------------------------------------------------------- fit under a size limit
+
+FIT_PRESETS = [10, 20, 25, 50]              # MB, decimal: 20 MB = 20,000,000 bytes (the strict reading)
+FIT_NOTES = {20: "Discord", 25: "Gmail"}    # small hints next to the sizes; update when they change
+FIT_FORMATS = {"mp4", "mkv", "mov", "mp3", "m4a", "opus"}  # lossless (wav/flac) and GIF can't be aimed
+FIT_MARGIN = 0.96                           # aim a little under, so the container never tips it over
+AUDIO_FIT_MAX = {"mp3": 320, "m4a": 256, "opus": 256}
+AUDIO_FIT_ENC = {"mp3": "libmp3lame", "m4a": "aac", "opus": "libopus"}
+
+
+def fit_limit(mb: float) -> int:
+    return int(mb * 1_000_000)
+
+
+def plan_fit(length: Optional[float], mb: float, video: bool, short: Optional[int] = None,
+             fps: Optional[float] = None, fmt: str = "mp3", force: bool = False) -> dict:
+    """How to spend the budget: bitrates, and for video the resolution/fps that still look decent.
+    Raises err_fit_small when it would look awful; with force=True ('make it anyway') it goes as low
+    as it takes, down to 144p, and only gives up (err_fit_impossible) when even that can't fit."""
+    if not length:
+        raise KutuError("err_fit_unknown")
+    total = fit_limit(mb) * 8 * FIT_MARGIN / length / 1000  # kbit/s for everything
+    if not video:
+        a = min(AUDIO_FIT_MAX.get(fmt, 256), int(total))
+        if a < 32 and not force:
+            raise KutuError("err_fit_small")
+        if a < 8:
+            raise KutuError("err_fit_impossible")
+        return {"a": a, "v": 0, "h": None, "fps": None}
+    a = 128 if total >= 1200 else 96 if total >= 600 else 64
+    if total < 300:  # forced and tiny: audio takes a small share too
+        a = max(16, min(64, int(total * 0.25)))
+    v = int(total - a)
+    if v < 150 and not force:
+        raise KutuError("err_fit_small")
+    if v < 20:
+        raise KutuError("err_fit_impossible")
+    h = (None if v >= 6000 else 1080 if v >= 3500 else 720 if v >= 1400 else 480 if v >= 700 else
+         360 if v >= 350 else 240 if v >= 150 else 144)
+    if h and short and short <= h:
+        h = None  # never upscale
+    f = 30 if (fps and fps > 31 and v < 2500) else None
+    if v < 100:
+        f = 15  # every bit counts at this point
+    return {"a": a, "v": v, "h": h, "fps": f}
+
+
+def fit_media(runner: Runner, tools: Tools, src: Path, dest: Path, fmt: str, mb: float,
+              cut: Optional[tuple] = None, speed: float = 1.0, force: bool = False) -> dict:
+    """Encode src into dest so it lands under mb megabytes. Video: two-pass x264 (the reliable way to hit
+    a size); the processor does it, graphics-card encoders can't aim this precisely."""
+    info = probe(tools, src)
+    length = info["duration"]
+    pre = []
+    if cut:
+        start, end = cut
+        if start:
+            pre += ["-ss", f"{start:.3f}"]
+        if end is not None:
+            pre += ["-t", f"{end - (start or 0):.3f}"]
+        length = (end if end is not None else (length or 0)) - (start or 0)
+    out_len = length / speed if length else None
+    video = fmt in VIDEO_FORMATS
+    if video and not info["v"]:
+        raise KutuError("err_no_video_stream")
+    if not video and not info["a"]:
+        raise KutuError("err_no_audio_stream")
+    plan = plan_fit(out_len, mb, video, short_side(info["w"], info["h"]), info["fps"], fmt, force)
+    limit = fit_limit(mb)
+    inp = pre + ["-i", str(src)]
+    af = ["-af", atempo_chain(speed)] if (speed != 1.0 and info["a"]) else []
+    runner.on_log(f"Fitting under {mb:g} MB: plan {plan}")
+    v, a = plan["v"], plan["a"]
+
+    def low_rate(kbps: int, enc: str) -> list[str]:
+        """At tiny audio bitrates a lower sample rate is what lets the encoder actually stay that small."""
+        if kbps > 48:
+            return []
+        if enc == "libopus":  # Opus only takes 8/12/16/24/48 kHz
+            return ["-ar", "16000" if kbps <= 24 else "24000"]
+        return ["-ar", "16000" if kbps <= 24 else "22050"]
+    for attempt in range(4 if force else 3):
+        if video:
+            vf = []
+            if speed != 1.0:
+                vf.append(f"setpts=PTS/{speed:g}")
+            if plan["h"]:
+                hh = plan["h"]
+                vf.append(f"scale='if(gt(iw,ih),-2,{hh})':'if(gt(iw,ih),{hh},-2)'")
+            if plan["fps"]:
+                vf.append(f"fps={plan['fps']}")
+            vf.append("scale=trunc(iw/2)*2:trunc(ih/2)*2")
+            log = str(dest.parent / "fit2pass")
+            x264 = ["-c:v", "libx264", "-preset", "medium", "-b:v", f"{v}k", "-pix_fmt", "yuv420p",
+                    "-passlogfile", log, "-vf", ",".join(vf)]
+            run_ffmpeg(runner, tools, inp + ["-map", "0:v:0"] + x264 + ["-pass", "1", "-an", "-f", "null", "-"],
+                       out_len, "st_fit_1")
+            args = inp + ["-map", "0:v:0", "-map", "0:a:0?"] + x264 + ["-pass", "2"]
+            if info["a"]:
+                args += af + ["-c:a", "aac", "-b:a", f"{a}k"] + low_rate(a, "aac")
+            if fmt in ("mp4", "mov"):
+                args += ["-movflags", "+faststart"]
+            run_ffmpeg(runner, tools, args + [str(dest)], out_len, "st_fit_2")
+        else:
+            run_ffmpeg(runner, tools, inp + ["-vn", "-map", "0:a:0"] + af +
+                       ["-c:a", AUDIO_FIT_ENC[fmt], "-b:a", f"{a}k"] + low_rate(a, AUDIO_FIT_ENC[fmt]) + [str(dest)],
+                       out_len, "st_fit_2")
+        size = dest.stat().st_size
+        runner.on_log(f"Result: {fmt_size(size)} (limit {fmt_size(limit)})")
+        if size <= limit:
+            return plan
+        shrink = limit * FIT_MARGIN / size  # rare: overshot, try again a bit smaller
+        if video:
+            v = int(v * shrink)
+            if force:  # the sound shares the overshoot, or a tiny video can never get under
+                a = max(8, int(a * shrink))
+            if v < (10 if force else 100):
+                break
+        else:
+            a = int(a * shrink)
+            if a < (6 if force else 24):
+                break
+    raise KutuError("err_fit_failed")
+
+
+def fit_finished(runner: Runner, tools: Tools, path: Path, fmt: str, mb: Optional[float],
+                 force: bool = False) -> tuple[Path, bool]:
+    """After a download: already small enough → untouched. Otherwise squeeze it. (path, squeezed?)"""
+    if not mb or fmt not in FIT_FORMATS or path.stat().st_size <= fit_limit(mb):
+        if mb:
+            runner.on_log(f"Already under {mb:g} MB: left as it is.")
+        return path, False
+    out = path.with_name(path.stem + ".fit." + fmt)
+    fit_media(runner, tools, path, out, fmt, mb, force=force)
+    path.unlink(missing_ok=True)
+    return out, True
+
+
+# --------------------------------------------------------------------------- jobs: convert
+
+def convert_file(runner: Runner, tools: Tools, src: Path, target: str, outdir: Path,
+                 speed: float = 1.0, cut: Optional[tuple] = None, fit_mb: Optional[float] = None,
+                 force: bool = False) -> list[Path]:
+    target = target.lower()
+    kind = kind_of(src)
+    if kind is None:
+        raise KutuError("err_unknown_type")
+    if target not in TARGETS[kind]:
+        raise KutuError("err_unknown_type", f"{kind} → {target} isn't supported")
+    if target == "gif":
+        return make_gif(runner, tools, src, outdir, speed=speed, start=(cut or (None, None))[0],
+                        end=(cut or (None, None))[1])
+    outdir.mkdir(parents=True, exist_ok=True)
+    work = new_work_dir()
+    try:
+        tmp = work / f"out.{target}"
+        if kind == "image":
+            _convert_image(runner, src, tmp, target)
+            runner.on_progress(100, "st_done")
+            tags = []
+        else:
+            cut = check_cut(cut, probe(tools, src)["duration"])
+            squeezed = False
+            if fit_mb and target in FIT_FORMATS:
+                if not cut and speed == 1.0 and src.stat().st_size <= fit_limit(fit_mb):
+                    _convert_media(runner, tools, src, tmp, target, speed, cut)  # probably fits as it is
+                if not tmp.exists() or tmp.stat().st_size > fit_limit(fit_mb):
+                    tmp.unlink(missing_ok=True)
+                    fit_media(runner, tools, src, tmp, target, fit_mb, cut, speed, force)
+                    squeezed = True
+                else:
+                    runner.on_log(f"Already under {fit_mb:g} MB: no squeezing needed.")
+            else:
+                _convert_media(runner, tools, src, tmp, target, speed, cut)
+            tags = [cut_tag(cut), speed_tag(speed), f"{fit_mb:g}MB" if squeezed else ""]
+        dest = unique_path(fit_path(outdir, src.stem, tags, target))
+        shutil.move(str(tmp), dest)
+        runner.on_log(f"Saved: {dest}  ({fmt_size(dest.stat().st_size)})")
+        return [dest]
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+GIF_WIDTHS = [320, 480, 640, 0]  # 0 = original
+GIF_FPS = [10, 15, 24]
+
+
+def parse_time(text: str) -> Optional[float]:
+    """'1:23', '83', '0:01:23.5' → seconds. Empty → None. Invalid → ValueError."""
+    text = (text or "").strip().replace(",", ".")
+    if not text:
+        return None
+    parts = text.split(":")
+    if len(parts) > 3 or not all(re.fullmatch(r"\d+(\.\d+)?", p) for p in parts):
+        raise ValueError(text)
+    sec = 0.0
+    for p in parts:
+        sec = sec * 60 + float(p)
+    return sec
+
+
+def make_gif(runner: Runner, tools: Tools, src: Path, outdir: Path, width: int = 480, fps: int = 15,
+             start: Optional[float] = None, end: Optional[float] = None, speed: float = 1.0) -> list[Path]:
+    """Two-pass-quality GIF in one FFmpeg run: build a palette from the clip, then dither with it.
+    Without the palette step GIFs come out grainy and banded."""
+    info = probe(tools, src)
+    if not info["v"]:
+        raise KutuError("err_no_video_stream")
+    start = start or 0.0
+    total = info["duration"]
+    if end is not None and end <= start:
+        raise KutuError("err_gif_range")
+    length = (end if end is not None else (total or 0)) - start
+    outdir.mkdir(parents=True, exist_ok=True)
+    work = new_work_dir()
+    try:
+        tmp = work / "out.gif"
+        chain = []
+        if speed != 1.0:
+            chain.append(f"setpts=PTS/{speed:g}")
+        chain.append(f"fps={fps}")
+        chain.append(f"scale='min(iw,{width})':-1:flags=lanczos" if width else "scale=iw:-1:flags=lanczos")  # never upscale
+        graph = (",".join(chain) + ",split[a][b];[a]palettegen=stats_mode=diff[p];"
+                 "[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle")
+        args = []
+        if start:
+            args += ["-ss", f"{start:.3f}"]
+        if end is not None:
+            args += ["-t", f"{end - start:.3f}"]
+        args += ["-i", str(src), "-filter_complex", graph, "-loop", "0", str(tmp)]
+        dur = length / speed if length > 0 else None
+        run_ffmpeg(runner, tools, args, dur, "st_converting")
+        rng = (start or None, end) if (start or end is not None) else None
+        tags = [f"{width}px" if width else "", f"{fps}fps", cut_tag(rng), speed_tag(speed)]
+        dest = unique_path(fit_path(outdir, src.stem, tags, "gif"))
+        shutil.move(str(tmp), dest)
+        runner.on_log(f"Saved: {dest}  ({fmt_size(dest.stat().st_size)})")
+        return [dest]
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _convert_media(runner: Runner, tools: Tools, src: Path, dest: Path, target: str, speed: float,
+                   cut: Optional[tuple] = None):
+    info = probe(tools, src)
+    length = info["duration"]
+    args = []
+    if cut:  # input-side seek + re-encode = exact to the frame
+        start, end = cut
+        if start:
+            args += ["-ss", f"{start:.3f}"]
+        if end is not None:
+            args += ["-t", f"{end - (start or 0):.3f}"]
+        length = (end if end is not None else (length or 0)) - (start or 0)
+    dur = length / speed if length else None
+    args += ["-i", str(src)]
+    af = ["-af", atempo_chain(speed)] if (speed != 1.0 and info["a"]) else []
+    if target in VIDEO_FORMATS:
+        if not info["v"]:
+            raise KutuError("err_no_video_stream")
+        mkv_ok = target == "mkv"  # MKV holds any codec: changing the box never needs a re-encode
+        if speed == 1.0 and not cut and (mkv_ok or (info["v"] == "h264" and info["a"] in (None, "aac", "mp3"))):
+            # already H.264/AAC: just re-box it (seconds instead of minutes, zero quality loss)
+            args += ["-map", "0:v:0", "-map", "0:a:0?", "-c", "copy"]
+            if target in ("mp4", "mov"):
+                args += ["-movflags", "+faststart"]
+            args.append(str(dest))
+            run_ffmpeg(runner, tools, args, dur, "st_converting")
+            return
+        vf = ["scale=trunc(iw/2)*2:trunc(ih/2)*2"]
+        if speed != 1.0:
+            vf.insert(0, f"setpts=PTS/{speed:g}")
+
+        def build(vcodec: list[str]) -> list[str]:
+            a = args + ["-map", "0:v:0", "-map", "0:a:0?", "-vf", ",".join(vf)] + vcodec
+            if info["a"]:
+                a += af + ["-c:a", "aac", "-b:a", "192k"]
+            if target in ("mp4", "mov"):
+                a += ["-movflags", "+faststart"]
+            return a + [str(dest)]
+
+        encode_h264(runner, tools, build, 18, dur, "st_converting")
+        return
+    else:
+        if not info["a"]:
+            raise KutuError("err_no_audio_stream")
+        same = {"m4a": "aac", "mp3": "mp3", "opus": "opus", "flac": "flac"}.get(target) == info["a"]
+        if same and speed == 1.0 and not cut:
+            # the audio is already in that format (e.g. the AAC inside an MP4 → M4A): copy it out,
+            # instant and with zero quality loss instead of a re-encode
+            args += ["-vn", "-map", "0:a:0", "-c:a", "copy"]
+        else:
+            args += ["-vn", "-map", "0:a:0"] + af + AUDIO_ENC[target]
+    args.append(str(dest))
+    run_ffmpeg(runner, tools, args, dur, "st_converting")
+
+
+def _convert_image(runner: Runner, src: Path, dest: Path, target: str):
+    from PIL import Image, ImageOps
+
+    try:
+        with Image.open(src) as im:
+            frames = getattr(im, "n_frames", 1)
+            runner.on_log(f"Source: {src}")
+            runner.on_log(f"        {im.format} · {im.size[0]}×{im.size[1]} · mode {im.mode}"
+                          + (f" · {frames} frames (first frame used)" if frames > 1 else "")
+                          + f" · {fmt_size(src.stat().st_size)}")
+            im.seek(0)  # first frame of animated webp/gif
+            im = ImageOps.exif_transpose(im)
+            if target == "jpg":
+                if im.mode in ("RGBA", "LA", "P"):
+                    im = im.convert("RGBA")
+                    runner.on_log("JPG has no transparency: transparent areas become white.")
+                    bg = Image.new("RGB", im.size, (255, 255, 255))  # transparent → white, not black
+                    bg.paste(im, mask=im.getchannel("A"))
+                    im = bg
+                else:
+                    im = im.convert("RGB")
+                im.save(dest, "JPEG", quality=95, subsampling=0, optimize=True)
+            elif target == "png":
+                if im.mode not in ("RGB", "RGBA", "L", "LA", "P", "I;16"):
+                    im = im.convert("RGBA")
+                im.save(dest, "PNG", optimize=True)
+            elif target == "webp":
+                if im.mode not in ("RGB", "RGBA"):
+                    im = im.convert("RGBA")
+                lossless = src.suffix.lower() in (".png", ".bmp", ".tif", ".tiff", ".gif")
+                im.save(dest, "WEBP", quality=92, lossless=lossless, method=6)
+                runner.on_log("WEBP " + ("lossless" if lossless else "quality 92"))
+            else:
+                raise KutuError("err_unknown_type")
+            runner.on_log(f"Converted to {target.upper()} with Pillow ({im.size[0]}×{im.size[1]}).")
+    except KutuError:
+        raise
+    except Exception as e:
+        raise KutuError("err_image", str(e))

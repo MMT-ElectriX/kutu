@@ -1,0 +1,62 @@
+"""Helper installing/updating logic that doesn't need the internet."""
+import pytest
+
+from kutu_app import tools as T
+
+
+@pytest.fixture
+def bin_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("KUTU_BIN", str(tmp_path / "Kutu" / "bin"))
+    t = T.Tools()
+    return t, t.bin
+
+
+def put(p, text):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text)
+
+
+def exe(name):
+    return T._exe(name)
+
+
+def test_staged_ffmpeg_is_swapped_in(bin_dir):
+    t, b = bin_dir
+    for n in ("ffmpeg", "ffprobe"):
+        put(b / exe(n), "old")
+        put(b / "staged" / exe(n), "new")
+    put(b / "ffmpeg.version", "6.0")
+    put(b / "staged" / "ffmpeg.version", "7.1")
+    (b.parent / "dl-leftover").mkdir()
+    t.apply_staged()
+    assert (b / exe("ffmpeg")).read_text() == "new" and (b / exe("ffprobe")).read_text() == "new"
+    assert (b / "ffmpeg.version").read_text() == "7.1"
+    assert not (b / "staged").exists() and not (b.parent / "dl-leftover").exists()
+
+
+def test_unfinished_staging_is_thrown_away(bin_dir):
+    """Kutu closed mid-download: no version file, so the new files must not be used."""
+    t, b = bin_dir
+    put(b / exe("ffmpeg"), "old")
+    put(b / "staged" / exe("ffmpeg"), "half")
+    t.apply_staged()
+    assert (b / exe("ffmpeg")).read_text() == "old" and not (b / "staged").exists()
+
+
+@pytest.mark.parametrize("text, name, want", [
+    ("a" * 64 + "  yt-dlp.exe\n" + "b" * 64 + "  yt-dlp\n", "yt-dlp.exe", "a" * 64),          # yt-dlp's list
+    ("c" * 64 + "\n", "ffmpeg.zip", "c" * 64),                                                   # gyan.dev: bare hash
+    ("Algorithm : SHA256\nHash      : " + "D" * 64 + "\nPath : C:\\x\\deno.zip", "deno.zip", "d" * 64),  # PowerShell
+    ("<html>404</html>", "x.zip", None),
+    ("a" * 64 + "  one\n" + "b" * 64 + "  two\n", "three", None),                                # ambiguous
+])
+def test_checksum_formats(text, name, want):
+    assert T.expected_sha256(text, name) == want
+
+
+def test_downloads_can_start_before_ffmpeg_update(bin_dir):
+    t, _ = bin_dir
+    t.ytdlp = t.deno = None
+    seen = []
+    t.update(False, lambda k, d: seen.append(k), lambda: seen.append("ready"))
+    assert seen == ["ready"]

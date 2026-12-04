@@ -1,0 +1,305 @@
+"""Kutu's helper programs: yt-dlp, FFmpeg (+ffprobe), Deno.
+
+Kutu keeps its own copies in %LOCALAPPDATA%\\Kutu\\bin, downloads them on first run,
+and keeps them current. On Windows only those copies are used (a yt-dlp from pip or an old FFmpeg
+on PATH can't be updated or trusted to have the right encoders); elsewhere PATH is used.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+from typing import Callable, Optional
+
+IS_WIN = os.name == "nt"
+NO_WINDOW = 0x08000000 if IS_WIN else 0
+UA = {"User-Agent": "Kutu (https://github.com/MMT-ElectriX/kutu) media toolbox"}
+
+SOURCES = {
+    "yt-dlp": ("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe", None),
+    "ffmpeg": ("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip", ["ffmpeg.exe", "ffprobe.exe"]),
+    "deno": ("https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip", ["deno.exe"]),
+}
+# Every download is checked against the SHA-256 its publisher lists next to it.
+CHECKSUMS = {
+    "yt-dlp": "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS",
+    "ffmpeg": "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256",
+    "deno": "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip.sha256sum",
+}
+APPROX_MB = {"yt-dlp": 23, "ffmpeg": 100, "deno": 45}
+FFMPEG_VERSION_URL = "https://www.gyan.dev/ffmpeg/builds/release-version"
+
+
+def data_dir() -> Path:
+    if IS_WIN:
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    d = base / "Kutu"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def app_dir() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).parent
+    return Path(__file__).resolve().parent.parent
+
+
+def _exe(name: str) -> str:
+    return name + (".exe" if IS_WIN else "")
+
+
+def _tempdir(parent: Path):
+    """A scratch folder next to bin (same drive, so moving files out is instant). Cleanup errors are
+    ignored: Windows Defender often still has a fresh download open for a moment."""
+    try:
+        return tempfile.TemporaryDirectory(dir=parent, prefix="dl-", ignore_cleanup_errors=True)
+    except TypeError:  # Python < 3.10; apply_staged() sweeps leftovers anyway
+        return tempfile.TemporaryDirectory(dir=parent, prefix="dl-")
+
+
+def _run(cmd: list[str], timeout: int = 120) -> tuple[int, str]:
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           creationflags=NO_WINDOW, timeout=timeout, stdin=subprocess.DEVNULL)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, str(e)
+
+
+class Tools:
+    def __init__(self):
+        self.bin = Path(os.environ.get("KUTU_BIN") or data_dir() / "bin")  # KUTU_BIN: tests reuse installed helpers
+        self.bin.mkdir(parents=True, exist_ok=True)
+        self.refresh()
+
+    # ------------------------------------------------------------------ finding
+    def _find(self, name: str) -> Optional[str]:
+        """Kutu's own copies only (on Windows, where it can install them): a yt-dlp from pip or an old
+        FFmpeg somewhere on PATH can't be updated or trusted to have the encoders Kutu expects."""
+        for d in (self.bin, app_dir() / "bin", app_dir()):
+            p = d / _exe(name)
+            if p.is_file():
+                return str(p)
+        return None if self.can_install() else shutil.which(name)
+
+    def refresh(self):
+        self.ytdlp = self._find("yt-dlp")
+        self.ffmpeg = self._find("ffmpeg")
+        self.ffprobe = self._find("ffprobe")
+        self.deno = self._find("deno")
+        self.node = None if (self.deno or self.can_install()) else shutil.which("node")
+
+    def managed(self, path: Optional[str]) -> bool:
+        return bool(path) and Path(path).parent == self.bin
+
+    def missing(self) -> list[str]:
+        """Required helpers that are missing, all at once (never one round-trip at a time)."""
+        out = []
+        if not self.ytdlp:
+            out.append("yt-dlp")
+        if not (self.ffmpeg and self.ffprobe):
+            out.append("ffmpeg")
+        return out
+
+    def missing_optional(self) -> list[str]:
+        return [] if (self.deno or self.node) else ["deno"]
+
+    def js_args(self) -> list[str]:
+        if self.deno:
+            return ["--js-runtimes", f"deno:{self.deno}"]
+        if self.node:
+            return ["--js-runtimes", f"node:{self.node}"]
+        return []
+
+    @staticmethod
+    def can_install() -> bool:
+        return IS_WIN
+
+    # ------------------------------------------------------------------ installing
+    def install(self, names: list[str], on_progress: Callable[[str, Optional[float]], None],
+                cancelled: Callable[[], bool] = lambda: False):
+        for name in names:
+            url, members = SOURCES[name]
+            on_progress(name, 0)
+            with _tempdir(self.bin.parent) as tmp:
+                fname = Path(tmp) / url.rsplit("/", 1)[-1]
+                download(url, fname, lambda p: on_progress(name, p), cancelled)
+                verify(fname, CHECKSUMS[name])
+                if members is None:
+                    os.replace(fname, self.bin / _exe(name))
+                else:
+                    extract(fname, members, self.bin)
+            if name == "ffmpeg":
+                code, ver = http_text(FFMPEG_VERSION_URL)
+                if code == 200 and re.fullmatch(r"[\w.\-]{1,40}", ver.strip()):
+                    (self.bin / "ffmpeg.version").write_text(ver.strip(), encoding="utf-8")
+            on_progress(name, 100)
+        self.refresh()
+
+    def apply_staged(self):
+        """Updates downloaded last time are swapped in at startup, before anything runs."""
+        for old in self.bin.parent.glob("dl-*"):  # scratch folders a crash or a busy antivirus left behind
+            shutil.rmtree(old, ignore_errors=True)
+        staged = self.bin / "staged"
+        if not staged.is_dir():
+            return
+        version = staged / "ffmpeg.version"  # written last: without it the staging never finished
+        exes = [staged / _exe(n) for n in ("ffmpeg", "ffprobe")]
+        if not (version.is_file() and all(f.is_file() for f in exes)):
+            shutil.rmtree(staged, ignore_errors=True)
+            return
+        try:
+            for f in exes:
+                os.replace(f, self.bin / f.name)
+        except OSError:
+            return  # one of them is in use: keep what's left staged and finish next time
+        os.replace(version, self.bin / version.name)
+        shutil.rmtree(staged, ignore_errors=True)
+
+    # ------------------------------------------------------------------ updating
+    def update(self, full: bool, on_msg: Callable[[str, str], None], on_ready: Callable[[], None] = lambda: None):
+        """yt-dlp every check (sites break often), Deno when full=True (daily). Then on_ready(): downloads
+        can start. A new FFmpeg (full=True) is fetched after that, into bin/staged, swapped in at the next
+        start: it's 100 MB and nothing needs to wait for it. on_msg(key, detail)."""
+        if self.ytdlp:
+            on_msg("upd_ytdlp", "")
+            code, out = _run([self.ytdlp, "-U"], timeout=180)
+            if "Updated yt-dlp to" in out:
+                ver = out.split("Updated yt-dlp to", 1)[1].strip().split()[0]
+                on_msg("upd_ytdlp_done", ver)
+        if full and self.managed(self.deno):
+            code, out = _run([self.deno, "upgrade"], timeout=180)
+            if "Upgraded" in out:
+                on_msg("upd_deno_done", "")
+        on_ready()
+        if not full:
+            return
+        if self.managed(self.ffmpeg) and IS_WIN:
+            code, latest = http_text(FFMPEG_VERSION_URL)
+            vf = self.bin / "ffmpeg.version"
+            sv = self.bin / "staged" / "ffmpeg.version"
+            current = vf.read_text(encoding="utf-8").strip() if vf.exists() else ""
+            waiting = sv.read_text(encoding="utf-8").strip() if sv.exists() else ""
+            latest = latest.strip()
+            if code == 200 and re.fullmatch(r"[\w.\-]{1,40}", latest) and latest not in (current, waiting):
+                on_msg("upd_ffmpeg", latest)
+                staged = self.bin / "staged"
+                shutil.rmtree(staged, ignore_errors=True)  # an older, never-applied staging
+                staged.mkdir(exist_ok=True)
+                with _tempdir(self.bin.parent) as tmp:
+                    z = Path(tmp) / SOURCES["ffmpeg"][0].rsplit("/", 1)[-1]
+                    download(SOURCES["ffmpeg"][0], z, lambda p: None)
+                    verify(z, CHECKSUMS["ffmpeg"])
+                    extract(z, SOURCES["ffmpeg"][1], staged)
+                (staged / "ffmpeg.version").write_text(latest, encoding="utf-8")
+                on_msg("upd_ffmpeg_staged", latest)
+
+
+# ---------------------------------------------------------------------- net helpers
+
+def http_text(url: str, timeout: int = 15) -> tuple[int, str]:
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except Exception as e:
+        return 0, str(e)
+
+
+def http_bytes(url: str, timeout: int = 15, limit: int = 5_000_000) -> Optional[bytes]:
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+            return r.read(limit)
+    except Exception:
+        return None
+
+
+class DownloadCancelled(Exception):
+    pass
+
+
+class ChecksumError(Exception):
+    pass
+
+
+def expected_sha256(text: str, filename: str) -> Optional[str]:
+    """Understands the three formats publishers use: 'HASH  name' lines (yt-dlp),
+    a bare hash (gyan.dev) and PowerShell's 'Hash : HASH' (Deno)."""
+    hits = []
+    for line in text.splitlines():
+        m = re.search(r"\b([0-9a-fA-F]{64})\b", line)
+        if m:
+            hits.append((m.group(1).lower(), line))
+    for h, line in hits:
+        if re.search(r"[\s*/\\]" + re.escape(filename) + r"\s*$", line):
+            return h
+    return hits[0][0] if len(hits) == 1 else None
+
+
+def verify(path: Path, checksum_url: str):
+    code, text = http_text(checksum_url)
+    want = expected_sha256(text, path.name) if code == 200 else None
+    if not want:
+        raise ChecksumError(f"couldn't get the official checksum for {path.name}")
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    if h.hexdigest() != want:
+        raise ChecksumError(f"{path.name} doesn't match its official checksum; nothing was installed")
+
+
+def kill_tree(proc: subprocess.Popen):
+    """Stop a process *and* everything it started (yt-dlp runs FFmpeg to merge streams)."""
+    if proc.poll() is not None:
+        return
+    if IS_WIN:
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True,
+                       creationflags=NO_WINDOW)
+    else:
+        try:
+            os.killpg(proc.pid, 15)
+        except (OSError, AttributeError):
+            proc.terminate()
+
+
+def download(url: str, dest: Path, on_pct: Callable[[Optional[float]], None],
+             cancelled: Callable[[], bool] = lambda: False):
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r, open(tmp, "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        done = 0
+        while True:
+            if cancelled():
+                raise DownloadCancelled()
+            chunk = r.read(1 << 16)
+            if not chunk:
+                break
+            f.write(chunk)
+            done += len(chunk)
+            on_pct(done / total * 100 if total else None)
+    os.replace(tmp, dest)
+
+
+def extract(zip_path: Path, members: list[str], dest_dir: Path):
+    wanted = {m.lower() for m in members}
+    found = set()
+    with zipfile.ZipFile(zip_path) as z:
+        for info in z.infolist():
+            base = info.filename.rsplit("/", 1)[-1].lower()
+            if base in wanted and not info.is_dir():
+                target = dest_dir / base
+                with z.open(info) as src, open(str(target) + ".new", "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                os.replace(str(target) + ".new", target)
+                found.add(base)
+    if found != wanted:
+        raise RuntimeError(f"{zip_path.name} did not contain {sorted(wanted - found)}")
