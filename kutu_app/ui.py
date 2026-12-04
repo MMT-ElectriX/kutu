@@ -14,7 +14,7 @@ from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QMessageBox as _QMB,
     QAbstractButton, QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QMenu, QScrollArea, QSystemTrayIcon,
+    QMenu, QScrollArea, QSystemTrayIcon, QToolButton,
     QMainWindow, QMessageBox, QProgressBar, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout,
     QWidget,
 )
@@ -29,7 +29,7 @@ from .style import build_qss, dark_palette, load_fonts
 from .tools import APPROX_MB, Tools, http_bytes
 from .widgets import (
     ActivityPill, Responsive, ToastStack, Card, DropZone, ElidedLabel, FadeStack, FileList, HelpDot, SizeLimit, HistoryList, HistoryRow, MAX_FILES, PlaylistPicker, PrimaryButton, Toggle, field, LogDialog, Segmented, StatusPanel, Tile, asset, jpeg_thumb, muted,
-    pixmap_from_bytes, repolish,
+    pixmap_from_bytes, repolish, speak,
 )
 
 PAGE_SETUP, PAGE_HOME, PAGE_DOWNLOAD, PAGE_CONVERT, PAGE_SETTINGS = range(5)
@@ -1088,6 +1088,31 @@ class KutuWindow(QMainWindow):
         self.update_btn.setText(t("check_updates"))
         self._render_upd()
         self._refresh_history()
+        self._name_controls()  # last: tooltips are set by then
+
+    def _name_controls(self):
+        """Spoken names for controls whose look alone says what they are (icons, a grey hint, a code like
+        "EN"). Screen readers would otherwise just say "button" or "edit". tests/test_accessibility.py
+        checks every state for anything left without a name."""
+        t = self.t
+        speak(self.back_btn, t("home"))
+        speak(self.gear_btn, t("settings"))
+        speak(self.logo, "Kutu", t("home"))
+        speak(self.lang_btn, f"{t('lang_switch')}: {META.get(self.t.lang, {}).get('name', self.t.lang)}")
+        speak(self.url, t("url_ph"))
+        for b in self.url.findChildren(QToolButton):  # the little ✕ Qt puts inside the field
+            speak(b, t("clear"))
+        speak(self.pv_clear, t("clear"))
+        speak(self.dl_cut_from, t("cut_dl_from"), t("cut_tip"))
+        speak(self.dl_cut_to, t("cut_dl_from") + " … " + t("cut_to"), t("cut_tip"))
+        speak(self.drop.clear_btn, t("cv_clear_all"))
+        speak(self.hlist, t("recent"))
+        for sess in self.sessions.values():
+            speak(sess["list"], t("this_session"))
+        for combo, key in ((self.quality, "quality"), (self.format, "format"), (self.speed, "speed"),
+                           (self.file_speed, "speed"), (self.gif_width, "gif_width")):
+            speak(combo, t(key))
+        speak(self.gif_fps, "FPS")
 
     @staticmethod
     def exec_menu(m: QMenu, pos):  # tests replace this; a real menu blocks until closed
@@ -1909,10 +1934,12 @@ class KutuWindow(QMainWindow):
         if not files:
             self.drop.title.setText(t("drop_hint"))
             self.drop.sub.setText(t("drop_sub_all"))
+            speak(self.drop, t("drop_hint"), t("drop_sub_all"))
         else:
             full = len(files) >= MAX_FILES
             self.drop.title.setText(t("cv_list_full_title") if full else t("cv_add_title"))
             self.drop.sub.setText(t("cv_count", n=len(files), max=MAX_FILES))
+            speak(self.drop, self.drop.title.text(), self.drop.sub.text())
         self.file_list.rebuild(files, t, self._choices_for)
         # the format buttons: rows for the kinds you picked; a button sets every file it fits
         kinds = {f["kind"] for f in sup}

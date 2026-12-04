@@ -172,6 +172,7 @@ class Tile(QPushButton):
     def set_texts(self, title: str, desc: str):
         self.title.setText(title)
         self.desc.setText(desc)
+        speak(self, title, desc)
 
 
 class PrimaryButton(QPushButton):
@@ -200,6 +201,7 @@ class PrimaryButton(QPushButton):
         self.main.setText(main)
         self.detail.setText(detail)
         self.detail.setVisible(bool(detail))
+        self.setAccessibleName(self.text())
 
     def set_done_look(self, on: bool):
         """Calm green 'already did this' look instead of the bright call to action."""
@@ -609,6 +611,15 @@ class ToastStack(QObject):
             y += t.sizeHint().height() + self.GAP
 
 
+def speak(w: QWidget, name: str, desc: str = ""):
+    """What a screen reader says for w (Narrator, NVDA): its name, then the description.
+    With no description Qt reads the tooltip instead, so a tooltip that just repeats the name would be
+    heard twice ("Settings, Settings"); a blank description stops that."""
+    w.setAccessibleName(name)
+    tip = w.toolTip().strip()
+    w.setAccessibleDescription(desc or (" " if not tip or tip == name.strip() or tip in name else ""))
+
+
 def icon_button(icon: str, tip: str = "") -> QPushButton:
     b = QPushButton()
     b.setObjectName("iconBtn")
@@ -617,6 +628,7 @@ def icon_button(icon: str, tip: str = "") -> QPushButton:
     b.setCursor(Qt.PointingHandCursor)
     b.setFocusPolicy(Qt.TabFocus)
     b.setToolTip(tip)
+    speak(b, tip)  # an icon alone would be read as just "button"
     return b
 
 
@@ -666,6 +678,8 @@ class SizeLimit(QWidget):
         self.combo.blockSignals(False)
         self._tip = t("fit_tip")
         self.combo.setToolTip(self._tip)
+        speak(self.combo, t("fit_field"), self._tip)
+        speak(self.custom, t("fit_field") + " (MB)", t("fit_tip"))
 
     def _on_pick(self, _i):
         custom = self.combo.currentData() == "custom"
@@ -822,6 +836,8 @@ class FileRow(QFrame):
         self.combo = QComboBox()
         self.combo.setFixedWidth(128)
         self.combo.setFocusPolicy(Qt.TabFocus)
+        speak(self, f["path"].name)
+        speak(self.combo, f["path"].name + ": " + t("convert_to"))
         if f["kind"] is None:
             self.combo.addItem("—", None)
             self.combo.setEnabled(False)
@@ -872,6 +888,7 @@ class FileRow(QFrame):
         self.x.setCursor(Qt.PointingHandCursor)
         self.x.setFocusPolicy(Qt.TabFocus)
         self.x.setToolTip(t("cv_row_remove"))
+        self.x.setAccessibleName(t("cv_row_remove"))
         self.x.clicked.connect(lambda: self.remove_clicked.emit(self))
         lay.addWidget(self.x)
 
@@ -886,6 +903,8 @@ class FileRow(QFrame):
         lab_to.setText(t("cut_to"))
         self.cut_from.setPlaceholderText("0:00")
         self.cut_to.setPlaceholderText(engine.fmt_duration(f.get("dur")) or t("cut_end"))
+        speak(self.cut_from, t("cut_keep_from"), t("cut_tip"))
+        speak(self.cut_to, t("cut_keep_from") + " … " + t("cut_to"), t("cut_tip"))
         for e, key in ((self.cut_from, "cut_from"), (self.cut_to, "cut_to")):
             e.setObjectName("cutField")
             e.setFixedWidth(86)
@@ -1427,6 +1446,8 @@ class HistoryRow(QFrame):
                 s.setText(t("h_running"))
             texts.addWidget(s)
         lay.addLayout(texts, 1)
+        status = [w.text() for w in self.findChildren(ElidedLabel) if w.objectName() == "hstatus"]
+        speak(self, title.text(), ", ".join([meta.text().replace("  ·  ", ", ")] + status))
 
         files = [f for f in e.get("files", []) if Path(f).exists()]
         if st == "ok":
