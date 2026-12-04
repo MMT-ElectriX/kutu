@@ -277,5 +277,6 @@
   "upd_app_downloading": "Güncelleme indiriliyor… %{p}",
   "upd_app_installing": "Güncelleme kuruluyor. Kutu birazdan yeniden açılacak…",
   "upd_app_failed": "Güncelleme indirilemedi. Bağlantını kontrol edip tekrar dene.",
-  "upd_app_done": "Kutu {v} sürümüne güncellendi"
+  "upd_app_done": "Kutu {v} sürümüne güncellendi",
+  "about_responsible": "Yalnızca sana ait olanı ya da izin aldığın içerikleri indir. Ne indirdiğinden ve onu nasıl kullandığından sen sorumlusun."
 }

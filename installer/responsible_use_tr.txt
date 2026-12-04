@@ -1,0 +1,12 @@
+﻿Kutu: Sorumlu kullanım
+
+Kutu; medya indirmek, kesmek, küçültmek ve dönüştürmek için ücretsiz bir araçtır. Onunla ne yapacağın senin seçimin, sorumluluğu da senin.
+
+Kutu'yu kurarak şunları kabul edersin:
+
+•  Yalnızca sana ait olan, buna izin veren bir lisansla paylaşılan ya da indirmek için izin aldığın içerikleri indireceksin.
+•  Yaşadığın yerin yasalarına ve kullandığın sitelerin kurallarına uyacaksın. YouTube dahil birçok site, izinleri olmadan indirmeye izin vermez.
+•  Ne indirdiğinden ve onu nasıl kullandığından sen sorumlusun. Kutu'nun yapımcıları sorumlu değildir.
+
+Kutu, MIT Lisansı altında açık kaynaktır ve hiçbir garanti olmadan, "olduğu gibi" sunulur.
+Lisansın tamamı: https://github.com/MMT-ElectriX/kutu/blob/main/LICENSE

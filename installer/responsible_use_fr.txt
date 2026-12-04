@@ -1,0 +1,12 @@
+﻿Kutu : Utilisation responsable
+
+Kutu est un outil gratuit pour télécharger, couper, réduire et convertir des médias. Ce que vous en faites est votre choix, et la responsabilité aussi.
+
+En installant Kutu, vous acceptez que :
+
+•  Vous ne téléchargerez que des contenus qui vous appartiennent, qui sont partagés sous une licence qui le permet, ou que vous avez l'autorisation de télécharger.
+•  Vous respecterez la loi de votre pays et les conditions des sites que vous utilisez. Beaucoup de sites, dont YouTube, n'autorisent pas le téléchargement sans leur permission.
+•  Vous êtes responsable de ce que vous téléchargez et de l'usage que vous en faites. Les auteurs de Kutu ne le sont pas.
+
+Kutu est open source sous licence MIT et n'est accompagné d'aucune garantie. Il est fourni « tel quel ».
+Licence complète : https://github.com/MMT-ElectriX/kutu/blob/main/LICENSE

@@ -2,7 +2,8 @@
 ;   ISCC /DAppVersion=1.0.0 installer\kutu.iss
 ;
 ; - Installs for the current user only: no admin prompt (%LOCALAPPDATA%\Programs\Kutu).
-; - As few clicks as possible: one page (desktop shortcut, ticked), the progress bar, Finish (Launch Kutu, ticked).
+; - As few clicks as possible: Responsible use ("I accept"), one page (desktop shortcut, ticked), the progress bar,
+;   Finish (Launch Kutu, ticked). Silent updates from inside Kutu skip all pages.
 ; - Uninstalling removes everything Kutu made: the app, its helpers, history, logs and settings.
 ;   Only the videos/music people downloaded stay (Downloads\Kutu by default): those are theirs.
 ; - Kutu's own updater runs this with /SILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE: a progress window only,
@@ -44,12 +45,33 @@ SolidCompression=yes
 ShowLanguageDialog=auto
 
 [Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
-Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
-Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
-Name: "portuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
-Name: "french"; MessagesFile: "compiler:Languages\French.isl"
-Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"; LicenseFile: "responsible_use_en.txt"
+Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"; LicenseFile: "responsible_use_tr.txt"
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"; LicenseFile: "responsible_use_es.txt"
+Name: "portuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"; LicenseFile: "responsible_use_pt.txt"
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"; LicenseFile: "responsible_use_fr.txt"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"; LicenseFile: "responsible_use_ru.txt"
+
+[Messages]
+; the license page is our Responsible use page
+english.WizardLicense=Responsible use
+english.LicenseLabel=Please read this before installing Kutu.
+english.LicenseLabel3=You need to accept this to install Kutu.
+turkish.WizardLicense=Sorumlu kullanım
+turkish.LicenseLabel=Kutu'yu kurmadan önce lütfen bunu oku.
+turkish.LicenseLabel3=Kutu'yu kurmak için bunu kabul etmen gerekiyor.
+spanish.WizardLicense=Uso responsable
+spanish.LicenseLabel=Lee esto antes de instalar Kutu.
+spanish.LicenseLabel3=Tienes que aceptarlo para instalar Kutu.
+portuguese.WizardLicense=Uso responsável
+portuguese.LicenseLabel=Leia isto antes de instalar o Kutu.
+portuguese.LicenseLabel3=Você precisa aceitar para instalar o Kutu.
+french.WizardLicense=Utilisation responsable
+french.LicenseLabel=Lisez ceci avant d'installer Kutu.
+french.LicenseLabel3=Vous devez l'accepter pour installer Kutu.
+russian.WizardLicense=Ответственное использование
+russian.LicenseLabel=Прочитайте это перед установкой Kutu.
+russian.LicenseLabel3=Чтобы установить Kutu, нужно это принять.
 
 [CustomMessages]
 english.KutuOpen=Kutu is open. Quit it first (tray icon, right-click, Quit Kutu), then click OK.

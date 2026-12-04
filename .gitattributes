@@ -1,7 +1,9 @@
-# Line endings: LF everywhere (what Python, JSON and GitHub expect), CRLF for Windows batch files
+# Line endings: LF everywhere (what Python, JSON and GitHub expect), CRLF for Windows batch files and the Inno Setup script
 # (cmd.exe can misread LF-only .bat files). Without this, Git on Windows warns on every file.
 * text=auto eol=lf
 *.bat text eol=crlf
+*.iss text eol=crlf
+installer/*.txt text eol=crlf
 *.png binary
 *.ico binary
 *.otf binary

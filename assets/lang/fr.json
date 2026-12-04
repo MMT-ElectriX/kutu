@@ -277,5 +277,6 @@
   "upd_app_downloading": "Téléchargement de la mise à jour… {p} %",
   "upd_app_installing": "Installation de la mise à jour. Kutu va se rouvrir dans un instant…",
   "upd_app_failed": "Impossible de télécharger la mise à jour. Vérifiez votre connexion et réessayez.",
-  "upd_app_done": "Kutu mis à jour en {v}"
+  "upd_app_done": "Kutu mis à jour en {v}",
+  "about_responsible": "Ne téléchargez que ce qui vous appartient ou que vous avez le droit d'utiliser. Vous êtes responsable de ce que vous téléchargez et de son usage."
 }

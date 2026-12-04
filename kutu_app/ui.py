@@ -887,6 +887,9 @@ class KutuWindow(QMainWindow):
             self.about_btns.append(b)
         row.addStretch(1)
         lay.addLayout(row)
+        self.about_responsible = muted()
+        self.about_responsible.setWordWrap(True)
+        lay.addWidget(self.about_responsible)
         self.about_credits = QLabel()
         self.about_credits.setObjectName("tiny")
         self.about_credits.setWordWrap(True)
@@ -944,6 +947,7 @@ class KutuWindow(QMainWindow):
         self.about_line.setText(t("about_line", v=__version__))
         for b in self.about_btns:
             b.setText(("♥  " if b.property("tkey") == "support" else "") + t(b.property("tkey")))
+        self.about_responsible.setText(t("about_responsible"))
         self.about_credits.setText(t("about_credits"))
 
     def _detect_gpu(self):
