@@ -1,6 +1,7 @@
 @echo off
 setlocal
-rem Builds a standalone Kutu.exe (no Python needed to run it) into dist\Kutu\
+rem Builds Kutu.exe (no Python needed to run it) into dist\Kutu\, then the installer and SHA256SUMS.
+rem The real work is in scripts\build.py, the same file GitHub uses for releases.
 cd /d "%~dp0"
 set "VENV=%LOCALAPPDATA%\Kutu\venv"
 if not exist "%VENV%\.kutu_ready" (
@@ -18,45 +19,25 @@ if exist "%~dp0dist\Kutu" (
     exit /b 1
   )
 )
-"%VENV%\Scripts\python.exe" -m pip install --disable-pip-version-check pyinstaller > build_log.txt 2>&1
-"%VENV%\Scripts\python.exe" "%~dp0scripts\version_info.py" "%LOCALAPPDATA%\Kutu\build\version.txt" >> build_log.txt 2>&1
-"%VENV%\Scripts\python.exe" -m PyInstaller --noconfirm --clean --windowed --name Kutu ^
-  --icon "%~dp0assets\kutu.ico" --add-data "%~dp0assets;assets" ^
-  --version-file "%LOCALAPPDATA%\Kutu\build\version.txt" ^
-  --workpath "%LOCALAPPDATA%\Kutu\build" --specpath "%LOCALAPPDATA%\Kutu\build" ^
-  "%~dp0kutu.pyw" >> build_log.txt 2>&1
+echo Building Kutu. This takes a few minutes...
+"%VENV%\Scripts\python.exe" -m pip install --disable-pip-version-check -r requirements-build.txt > build_log.txt 2>&1
+if errorlevel 1 (
+  echo Couldn't install the build tools. See build_log.txt
+  echo If Kutu is running from Kutu.bat, quit it first: its files can't be updated while it runs.
+  pause
+  exit /b 1
+)
+"%VENV%\Scripts\python.exe" "%~dp0scripts\build.py" >> build_log.txt 2>&1
 if errorlevel 1 (
   echo Build failed. See build_log.txt
   pause
   exit /b 1
 )
-"%VENV%\Scripts\python.exe" "%~dp0scripts\notices.py" "%~dp0dist\Kutu\THIRD-PARTY-NOTICES.txt" >> build_log.txt 2>&1
-if errorlevel 1 (
-  echo Couldn't write the license notices. See build_log.txt
-  pause
-  exit /b 1
-)
 echo Built: dist\Kutu\Kutu.exe
-
-rem --- the installer (needs Inno Setup 6: winget install JRSoftware.InnoSetup)
-set "ISCC="
-for %%P in ("%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" "%ProgramFiles%\Inno Setup 6\ISCC.exe") do (
-  if exist %%P set "ISCC=%%~P"
-)
-if not defined ISCC (
+if exist "%~dp0dist\Kutu-Setup-*.exe" (
+  for %%F in ("%~dp0dist\Kutu-Setup-*.exe") do echo Built: dist\%%~nxF and dist\SHA256SUMS
+) else (
   echo.
   echo Inno Setup isn't installed, so no installer was made. To get it: winget install JRSoftware.InnoSetup
-  pause
-  exit /b 0
 )
-for /f "delims=" %%V in ('call "%VENV%\Scripts\python.exe" "%~dp0scripts\version_info.py" --print') do set "KUTU_VERSION=%%V"
-del /q "%~dp0dist\Kutu-Setup-*.exe" 2>nul
-"%ISCC%" /Q /DAppVersion=%KUTU_VERSION% "%~dp0installer\kutu.iss" >> build_log.txt 2>&1
-if errorlevel 1 (
-  echo Installer build failed. See build_log.txt
-  pause
-  exit /b 1
-)
-"%VENV%\Scripts\python.exe" "%~dp0scripts\checksums.py" "%~dp0dist" >> build_log.txt 2>&1
-echo Built: dist\Kutu-Setup-%KUTU_VERSION%.exe and dist\SHA256SUMS
 pause

@@ -1,0 +1,15 @@
+# Once a month, suggests updates for the pinned GitHub actions and build packages as pull requests.
+# Each one runs the full tests before you merge it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      build:
+        patterns: ["*"]

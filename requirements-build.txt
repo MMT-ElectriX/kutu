@@ -1,0 +1,7 @@
+# Exact versions for building releases and running the tests, so a surprise update can't change a release.
+# GitHub's build and build_exe.bat both use this file. Dependabot suggests updates; the tests check them.
+PySide6-Essentials==6.12.1
+Pillow==13.0.0
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.10
+pytest==9.2.0
