@@ -5,4 +5,4 @@ __version__ = "1.0.0"  # the one place the version lives; releases are tagged v<
 REPO_URL = "https://github.com/MMT-ElectriX/kutu"
 ISSUES_URL = REPO_URL + "/issues/new"
 RELEASES_API = "https://api.github.com/repos/MMT-ElectriX/kutu/releases/latest"
-SUPPORT_URL = ""  # the Buy Me a Coffee page; while empty, Kutu shows no Support button anywhere
+SUPPORT_URL = "https://buymeacoffee.com/mmtelectrix"  # while empty, Kutu shows no Support button anywhere

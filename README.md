@@ -2,11 +2,11 @@
 
 <h1 align="center">Kutu</h1>
 
-<p align="center">A free app for Windows that downloads videos and audio from YouTube, Instagram, TikTok and over a thousand other sites. It can also cut them, shrink them to fit Discord or email, convert them and make GIFs.</p>
+<p align="center">A free app for Windows that downloads videos and audio from YouTube, Instagram, TikTok and over a thousand other sites. It can also download only parts of a video, shrink the file size to fit Discord or email, convert files and make GIFs.</p>
 
 <p align="center"><a href="https://github.com/MMT-ElectriX/kutu/releases/latest/download/Kutu-Setup.exe"><img src="docs/download-button.png" width="380" alt="Download Kutu for Windows"></a></p>
 
-<p align="center">For Windows 10 and 11 · <a href="#install">How to install</a> · <a href="https://github.com/MMT-ElectriX/kutu/releases">All versions</a></p>
+<p align="center">For Windows 10 and 11 · <a href="#install">How to install</a> · <a href="https://github.com/MMT-ElectriX/kutu/releases">All versions</a> · <a href="#support-kutu">Support Kutu</a></p>
 
 ![Kutu's home screen: Download video, Download audio, Convert a file, and a list of recent jobs](docs/home.png)
 
@@ -75,7 +75,7 @@ Good uses include backing up your own uploads, saving clips your friends or clie
 ## Questions
 
 **Is Kutu really free?**
-Yes, completely. Every feature works without paying or signing up, and there's nothing to unlock. Kutu is open source under the MIT License.
+Yes, completely. Every feature works without paying or signing up, and there's nothing to unlock. Kutu is open source under the MIT License. If you want to give something back, you can [support Kutu](#support-kutu).
 
 **Is it safe?**
 The code is all here for anyone to read. Kutu doesn't track you and has no servers of its own. The tools it downloads come straight from their official sources, and Kutu refuses any file that doesn't match its published checksum. Kutu's own updates are checked the same way.
@@ -136,6 +136,12 @@ I'm a content creator, not a programmer. I kept needing to download a clip, cut 
 
 In 2026 I rebuilt it from scratch with Claude, Anthropic's AI. Claude wrote the code. I decided what Kutu should be and what it shouldn't, tested every version on my own PC and kept sending back what felt wrong until it didn't. More than 150 automated tests check it before every release, and you can read all of it here.
 
+## Support Kutu
+
+Kutu is free and will stay free. If it saved you some time and you'd like to say thanks, you can buy me a coffee. It helps me keep working on Kutu. Telling a friend about it helps just as much.
+
+<a href="https://buymeacoffee.com/mmtelectrix"><img src="docs/support-button.png" width="230" alt="Support Kutu on Buy Me a Coffee"></a>
+
 ## Build it yourself
 
 - **Run from source:** double-click `Kutu.bat` (needs Python 3.10 or newer). The first run sets everything up.
@@ -143,6 +149,10 @@ In 2026 I rebuilt it from scratch with Claude, Anthropic's AI. Claude wrote the 
 - **Run the tests:** `run_tests.bat`, or see [tests/README.md](tests/README.md).
 - **Translate Kutu:** see [TRANSLATING.md](TRANSLATING.md). New languages and fixes are very welcome.
 - **Found a bug?** Settings → About → **Report a problem** opens an issue with your Kutu and Windows versions already filled in.
+
+## Logo and screenshots
+
+Making a video or writing about Kutu? The logo in high resolution, the screenshots and the colors are all in the [brand folder](brand/), free to use.
 
 ## License
 
