@@ -58,6 +58,18 @@ spanish.KutuOpen=Kutu está abierto. Ciérralo primero (icono de la bandeja, cli
 portuguese.KutuOpen=O Kutu está aberto. Feche-o primeiro (ícone da bandeja, botão direito, Sair do Kutu) e clique em OK.
 french.KutuOpen=Kutu est ouvert. Quittez-le d'abord (icône de la zone de notification, clic droit, Quitter Kutu), puis cliquez sur OK.
 russian.KutuOpen=Kutu открыт. Сначала закройте его (значок в трее, правая кнопка, Выйти из Kutu), затем нажмите OK.
+english.SameVersion=Kutu %1 is already installed.%n%nClick OK to install it again (your settings and history stay), or Cancel to leave it as it is.
+turkish.SameVersion=Kutu %1 zaten kurulu.%n%nYeniden kurmak için Tamam'a tıkla (ayarların ve geçmişin kalır), olduğu gibi bırakmak için İptal'e.
+spanish.SameVersion=Kutu %1 ya está instalado.%n%nHaz clic en Aceptar para instalarlo de nuevo (tus ajustes e historial se conservan) o en Cancelar para dejarlo como está.
+portuguese.SameVersion=O Kutu %1 já está instalado.%n%nClique em OK para instalar de novo (suas configurações e histórico continuam) ou em Cancelar para deixar como está.
+french.SameVersion=Kutu %1 est déjà installé.%n%nCliquez sur OK pour le réinstaller (vos paramètres et votre historique sont conservés) ou sur Annuler pour le laisser tel quel.
+russian.SameVersion=Kutu %1 уже установлен.%n%nНажмите OK, чтобы установить его заново (настройки и история сохранятся), или «Отмена», чтобы оставить как есть.
+english.NewerVersion=A newer Kutu (%1) is already installed.%n%nThis installer would replace it with the older %2. Click Cancel to keep %1.
+turkish.NewerVersion=Daha yeni bir Kutu (%1) zaten kurulu.%n%nBu kurulum onu eski %2 sürümüyle değiştirir. %1 sürümünü tutmak için İptal'e tıkla.
+spanish.NewerVersion=Ya hay instalado un Kutu más nuevo (%1).%n%nEste instalador lo reemplazaría por la versión anterior %2. Haz clic en Cancelar para quedarte con %1.
+portuguese.NewerVersion=Um Kutu mais novo (%1) já está instalado.%n%nEste instalador o substituiria pela versão anterior %2. Clique em Cancelar para manter a %1.
+french.NewerVersion=Une version plus récente de Kutu (%1) est déjà installée.%n%nCet installateur la remplacerait par l'ancienne version %2. Cliquez sur Annuler pour garder %1.
+russian.NewerVersion=Уже установлена более новая версия Kutu (%1).%n%nЭтот установщик заменит её старой версией %2. Нажмите «Отмена», чтобы оставить %1.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -120,9 +132,41 @@ begin
   Result := True;
 end;
 
+{ The version an earlier install recorded, '' if there's none. }
+function InstalledVersion(): String;
+var
+  key: String;
+begin
+  key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5C80F45D-18EE-433F-9815-93ECAFFC7809}_is1';
+  Result := '';
+  if not RegQueryStringValue(HKCU, key, 'DisplayVersion', Result) then
+    RegQueryStringValue(HKLM, key, 'DisplayVersion', Result);
+end;
+
+{ Installing the same version again, or an older one over a newer one, asks first.
+  An older version is a normal update and just goes ahead. Kutu's own updater never asks. }
+function VersionOK(): Boolean;
+var
+  installed: String;
+  a, b: Int64;
+begin
+  Result := True;
+  if IsUpdate() then
+    exit;
+  installed := InstalledVersion();
+  if (installed = '') or not StrToVersion(installed, a) or not StrToVersion('{#AppVersion}', b) then
+    exit;
+  if ComparePackedVersion(a, b) = 0 then
+    Result := SuppressibleMsgBox(FmtMessage(CustomMessage('SameVersion'), [installed]),
+                                 mbConfirmation, MB_OKCANCEL, IDOK) = IDOK
+  else if ComparePackedVersion(a, b) > 0 then
+    Result := SuppressibleMsgBox(FmtMessage(CustomMessage('NewerVersion'), [installed, '{#AppVersion}']),
+                                 mbError, MB_OKCANCEL or MB_DEFBUTTON2, IDCANCEL) = IDOK;
+end;
+
 function InitializeSetup(): Boolean;
 begin
-  Result := KutuClosed();
+  Result := VersionOK() and KutuClosed();
 end;
 
 function InitializeUninstall(): Boolean;
