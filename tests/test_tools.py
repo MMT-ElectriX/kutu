@@ -99,3 +99,66 @@ def test_other_network_errors_are_not_retried(monkeypatch):
     with pytest.raises(urllib.error.URLError):
         T.urlopen("https://example.com/x", 5)
     assert len(calls) == 1
+
+
+# ---------------------------------------------------------------- where FFmpeg comes from
+class _Net:
+    """Stands in for the network: records what was downloaded and which checksums were asked for."""
+    def __init__(self, monkeypatch, github_ok=True, sums=None):
+        self.got, self.checked, self.extracted = [], [], []
+        self.github_ok = github_ok
+        monkeypatch.setattr(T, "http_text", lambda url, timeout=15: (200, "9.1") if url == T.FFMPEG_VERSION_URL
+                            else (404, "") if url not in (sums or {}) else (200, sums[url]))
+
+        def download(url, dest, on_pct, cancelled=lambda: False):
+            if "github.com" in url and not self.github_ok:
+                raise OSError("404")
+            self.got.append(url)
+            dest.write_bytes(b"zip")
+            on_pct(100.0)
+
+        monkeypatch.setattr(T, "download", download)
+        monkeypatch.setattr(T, "verify", lambda path, urls: self.checked.append(urls))
+        monkeypatch.setattr(T, "extract", lambda z, members, dest: self.extracted.append(dest))
+
+
+def test_ffmpeg_comes_from_github_checked_by_gyan_dev(monkeypatch, tmp_path):
+    net = _Net(monkeypatch)
+    t = T.Tools()
+    t.bin = tmp_path / "bin"
+    t.bin.mkdir()
+    assert t._get_ffmpeg(t.bin, lambda p: None) == "9.1"
+    assert net.got == [T.FFMPEG_GITHUB.format(v="9.1")]
+    assert net.checked[0][0] == T.FFMPEG_SUM.format(v="9.1"), "the checksum must come from gyan.dev, not GitHub"
+
+
+def test_ffmpeg_falls_back_to_gyan_dev(monkeypatch, tmp_path):
+    net = _Net(monkeypatch, github_ok=False)
+    t = T.Tools()
+    t.bin = tmp_path / "bin"
+    t.bin.mkdir()
+    t._get_ffmpeg(t.bin, lambda p: None)
+    assert net.got == [T.SOURCES["ffmpeg"][0]] and net.checked == [T.CHECKSUMS["ffmpeg"]]
+
+
+def test_install_reports_each_helper_as_done(monkeypatch, tmp_path):
+    _Net(monkeypatch)
+    t = T.Tools()
+    t.bin = tmp_path / "bin"
+    t.bin.mkdir()
+    seen = []
+    t.install(["ffmpeg"], lambda n, p: seen.append((n, p)))
+    assert seen[0] == ("ffmpeg", 0) and seen[-1] == ("ffmpeg", "done")
+    assert (t.bin / "ffmpeg.version").read_text(encoding="utf-8") == "9.1"
+
+
+def test_verify_tries_checksum_sources_in_order(monkeypatch, tmp_path):
+    import hashlib
+    f = tmp_path / "ffmpeg-9.1-essentials_build.zip"
+    f.write_bytes(b"data")
+    good = hashlib.sha256(b"data").hexdigest()
+    monkeypatch.setattr(T, "http_text", lambda url, timeout=15: (404, "") if url == "https://a" else (200, good))
+    T.verify(f, ["https://a", "https://b"])
+    monkeypatch.setattr(T, "http_text", lambda url, timeout=15: (200, "0" * 64))
+    with pytest.raises(T.ChecksumError):
+        T.verify(f, ["https://a", "https://b"])

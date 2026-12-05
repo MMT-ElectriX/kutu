@@ -157,6 +157,8 @@
   "setup_deno": "Нужен YouTube для любого качества",
   "setup_found": "Найдено ✓",
   "setup_missing": "Нет",
+  "setup_row_done": "Загружено ✓",
+  "setup_row_now": "Загрузка… {p}%",
   "setup_btn": "Скачать инструменты (≈ {mb} MB)",
   "setup_downloading": "Скачиваю {name}…",
   "setup_failed": "Не удалось скачать: {err}",

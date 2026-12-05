@@ -157,6 +157,8 @@
   "setup_deno": "Needed by YouTube for every quality",
   "setup_found": "Found ✓",
   "setup_missing": "Missing",
+  "setup_row_done": "Downloaded ✓",
+  "setup_row_now": "Downloading… {p}%",
   "setup_btn": "Download helpers (≈ {mb} MB)",
   "setup_downloading": "Downloading {name}…",
   "setup_failed": "Download failed: {err}",

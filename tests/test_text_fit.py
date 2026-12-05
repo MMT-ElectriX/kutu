@@ -206,6 +206,11 @@ def states(w, pump, server, media, tmp_path):
     w._refresh_setup_rows()
     pump(0.4)
     yield "setup page"
+    w._setup_live = {"yt-dlp": "done", "ffmpeg": 100, "deno": 0}
+    w._refresh_setup_rows()
+    pump()
+    yield "setup page, downloading"
+    w._setup_live = {}
     w.setup_status.setText(t("setup_checksum"))
     w.setup_btn.setText(t("setup_retry"))
     w.setup_btn.show()

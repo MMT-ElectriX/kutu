@@ -2581,9 +2581,7 @@ class KutuWindow(QMainWindow):
                  "deno": bool(self.tools.deno or self.tools.node)}
         for key, (desc, state) in self.setup_rows.items():
             desc.setText(t({"yt-dlp": "setup_ytdlp", "ffmpeg": "setup_ffmpeg", "deno": "setup_deno"}[key]))
-            state.setText(t("setup_found") if found[key] else t("setup_missing"))
-            state.setProperty("ok", found[key])
-            repolish(state)
+            self._render_setup_state(key, found[key])
         need = self._setup_needed()
         self.setup_btn.setText(t("setup_btn", mb=sum(APPROX_MB[n] for n in need)))
         self.setup_btn.setVisible(Tools.can_install() and bool(need))
@@ -2591,6 +2589,23 @@ class KutuWindow(QMainWindow):
             self.setup_status.setText(t("setup_manual"))
         elif self.setup_bar.isHidden() and not self.setup_status.property("error"):
             self.setup_status.setText("")
+
+    def _render_setup_state(self, key: str, found: bool):
+        """Each helper says where it is: Missing, Downloading… 42%, Downloaded ✓ (or Found ✓ if it was there)."""
+        live = getattr(self, "_setup_live", {}).get(key)
+        state = self.setup_rows[key][1]
+        if live == "done":
+            text, phase = self.t("setup_row_done"), "ok"
+        elif live is not None:
+            text, phase = self.t("setup_row_now", p=int(live)), "now"
+        elif found:
+            text, phase = self.t("setup_found"), "ok"
+        else:
+            text, phase = self.t("setup_missing"), ""
+        state.setText(text)
+        state.setProperty("ok", phase == "ok")
+        state.setProperty("now", phase == "now")
+        repolish(state)
 
     def _setup_needed(self) -> list[str]:
         return self.tools.missing() + self.tools.missing_optional()
@@ -2600,6 +2615,7 @@ class KutuWindow(QMainWindow):
         if not need:
             self.go(PAGE_HOME)
             return
+        self._setup_live = {}
         self.setup_btn.setEnabled(False)
         self.setup_bar.show()
         self.setup_status.setProperty("error", False)
@@ -2608,6 +2624,11 @@ class KutuWindow(QMainWindow):
                     lambda _: self._setup_done(), self._setup_failed)
 
     def _on_setup_prog(self, name: str, pct):
+        self._setup_live = getattr(self, "_setup_live", {})
+        self._setup_live[name] = "done" if pct == "done" else (pct or 0)
+        self._render_setup_state(name, False)
+        if pct == "done":
+            return
         self.setup_status.setText(self.t("setup_downloading", name={"ffmpeg": "FFmpeg", "deno": "Deno"}.get(name, name)))
         if pct is None:
             self.setup_bar.setRange(0, 0)
@@ -2630,6 +2651,7 @@ class KutuWindow(QMainWindow):
             self.go(PAGE_HOME)
 
     def _setup_failed(self, e: BaseException):
+        self._setup_live = {k: v for k, v in getattr(self, "_setup_live", {}).items() if v == "done"}
         self.tools.refresh()
         self.setup_bar.hide()
         self.setup_btn.setEnabled(True)

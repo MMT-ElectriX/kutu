@@ -157,6 +157,8 @@
   "setup_deno": "O YouTube precisa dele para todas as qualidades",
   "setup_found": "Encontrado ✓",
   "setup_missing": "Faltando",
+  "setup_row_done": "Baixado ✓",
+  "setup_row_now": "Baixando… {p}%",
   "setup_btn": "Baixar ferramentas (≈ {mb} MB)",
   "setup_downloading": "Baixando {name}…",
   "setup_failed": "O download falhou: {err}",

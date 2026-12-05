@@ -157,6 +157,8 @@
   "setup_deno": "YouTube'un tüm kaliteleri vermesi için gerekli",
   "setup_found": "Bulundu ✓",
   "setup_missing": "Eksik",
+  "setup_row_done": "İndirildi ✓",
+  "setup_row_now": "İndiriliyor… %{p}",
   "setup_btn": "Yardımcıları indir (≈ {mb} MB)",
   "setup_downloading": "{name} indiriliyor…",
   "setup_failed": "İndirme başarısız: {err}",

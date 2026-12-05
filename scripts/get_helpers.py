@@ -18,6 +18,9 @@ shown = {}
 
 
 def progress(name, pct):
+    if pct == "done":
+        print(f"{name}: ready", flush=True)
+        return
     step = None if pct is None else int(pct // 25) * 25
     if shown.get(name) != step:
         shown[name] = step

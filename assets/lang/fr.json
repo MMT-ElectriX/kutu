@@ -157,6 +157,8 @@
   "setup_deno": "Nécessaire à YouTube pour toutes les qualités",
   "setup_found": "Trouvé ✓",
   "setup_missing": "Manquant",
+  "setup_row_done": "Téléchargé ✓",
+  "setup_row_now": "Téléchargement… {p} %",
   "setup_btn": "Télécharger les outils (≈ {mb} MB)",
   "setup_downloading": "Téléchargement de {name}…",
   "setup_failed": "Échec du téléchargement : {err}",

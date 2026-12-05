@@ -194,6 +194,7 @@ QMenu::separator {{ height: 1px; background: rgba(255,255,255,0.08); margin: 5px
 #hstatus[error="true"] {{ color: {RED}; }}
 #state {{ color: {RED}; font-weight: 600; }}
 #state[ok="true"] {{ color: {GREEN}; }}
+#state[now="true"] {{ color: {ACCENT_HI}; }}
 
 /* drop zone */
 #dropzone {{ background: transparent; border: 1.5px dashed rgba(255,255,255,0.12); border-radius: 16px; }}

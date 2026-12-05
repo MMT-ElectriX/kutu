@@ -38,6 +38,11 @@ CHECKSUMS = {
 }
 APPROX_MB = {"yt-dlp": 23, "ffmpeg": 100, "deno": 45}
 FFMPEG_VERSION_URL = "https://www.gyan.dev/ffmpeg/builds/release-version"
+# gyan.dev's own server can crawl (110 KB/s from Türkiye: 18 minutes for FFmpeg), so the zip comes from Gyan's
+# GitHub copy of the same release (byte-identical), checked against the checksum gyan.dev publishes.
+# If GitHub doesn't have that version yet, it comes from gyan.dev as before.
+FFMPEG_GITHUB = "https://github.com/GyanD/codexffmpeg/releases/download/{v}/ffmpeg-{v}-essentials_build.zip"
+FFMPEG_SUM = "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-{v}-essentials_build.zip.sha256"
 
 
 def data_dir() -> Path:
@@ -128,25 +133,55 @@ class Tools:
         return IS_WIN
 
     # ------------------------------------------------------------------ installing
-    def install(self, names: list[str], on_progress: Callable[[str, Optional[float]], None],
+    def install(self, names: list[str], on_progress: Callable[[str, object], None],  # a percentage, None, or "done"
+
                 cancelled: Callable[[], bool] = lambda: False):
         for name in names:
             url, members = SOURCES[name]
             on_progress(name, 0)
-            with _tempdir(self.bin.parent) as tmp:
-                fname = Path(tmp) / url.rsplit("/", 1)[-1]
-                download(url, fname, lambda p: on_progress(name, p), cancelled)
-                verify(fname, CHECKSUMS[name])
-                if members is None:
-                    os.replace(fname, self.bin / _exe(name))
-                else:
-                    extract(fname, members, self.bin)
             if name == "ffmpeg":
-                code, ver = http_text(FFMPEG_VERSION_URL)
-                if code == 200 and re.fullmatch(r"[\w.\-]{1,40}", ver.strip()):
-                    (self.bin / "ffmpeg.version").write_text(ver.strip(), encoding="utf-8")
-            on_progress(name, 100)
+                ver = self._get_ffmpeg(self.bin, lambda p: on_progress(name, p), cancelled)
+                if ver:
+                    (self.bin / "ffmpeg.version").write_text(ver, encoding="utf-8")
+            else:
+                with _tempdir(self.bin.parent) as tmp:
+                    fname = Path(tmp) / url.rsplit("/", 1)[-1]
+                    download(url, fname, lambda p: on_progress(name, p), cancelled)
+                    verify(fname, CHECKSUMS[name])
+                    if members is None:
+                        os.replace(fname, self.bin / _exe(name))
+                    else:
+                        extract(fname, members, self.bin)
+            on_progress(name, "done")  # downloaded, checked and in place
         self.refresh()
+
+    def _get_ffmpeg(self, dest: Path, on_pct: Callable[[Optional[float]], None],
+                    cancelled: Callable[[], bool] = lambda: False, version: Optional[str] = None) -> Optional[str]:
+        """FFmpeg + ffprobe into dest. Returns the version it got (None if gyan.dev didn't say)."""
+        if version is None:
+            code, text = http_text(FFMPEG_VERSION_URL)
+            version = text.strip() if code == 200 else None
+        if version and not re.fullmatch(r"[\w.\-]{1,40}", version):
+            version = None
+        members = SOURCES["ffmpeg"][1]
+        with _tempdir(self.bin.parent) as tmp:
+            if version:
+                z = Path(tmp) / f"ffmpeg-{version}-essentials_build.zip"
+                try:
+                    download(FFMPEG_GITHUB.format(v=version), z, on_pct, cancelled)
+                except DownloadCancelled:
+                    raise
+                except Exception:
+                    z = None  # not on GitHub (yet) or GitHub unreachable: gyan.dev below
+                if z:
+                    verify(z, [FFMPEG_SUM.format(v=version), CHECKSUMS["ffmpeg"]])
+                    extract(z, members, dest)
+                    return version
+            z = Path(tmp) / SOURCES["ffmpeg"][0].rsplit("/", 1)[-1]
+            download(SOURCES["ffmpeg"][0], z, on_pct, cancelled)
+            verify(z, CHECKSUMS["ffmpeg"])
+            extract(z, members, dest)
+        return version
 
     def apply_staged(self):
         """Updates downloaded last time are swapped in at startup, before anything runs."""
@@ -198,11 +233,7 @@ class Tools:
                 staged = self.bin / "staged"
                 shutil.rmtree(staged, ignore_errors=True)  # an older, never-applied staging
                 staged.mkdir(exist_ok=True)
-                with _tempdir(self.bin.parent) as tmp:
-                    z = Path(tmp) / SOURCES["ffmpeg"][0].rsplit("/", 1)[-1]
-                    download(SOURCES["ffmpeg"][0], z, lambda p: None)
-                    verify(z, CHECKSUMS["ffmpeg"])
-                    extract(z, SOURCES["ffmpeg"][1], staged)
+                self._get_ffmpeg(staged, lambda p: None, version=latest)
                 (staged / "ffmpeg.version").write_text(latest, encoding="utf-8")
                 on_msg("upd_ffmpeg_staged", latest)
 
@@ -287,9 +318,14 @@ def expected_sha256(text: str, filename: str) -> Optional[str]:
     return hits[0][0] if len(hits) == 1 else None
 
 
-def verify(path: Path, checksum_url: str):
-    code, text = http_text(checksum_url)
-    want = expected_sha256(text, path.name) if code == 200 else None
+def verify(path: Path, checksum_url):
+    """checksum_url: one URL, or several to try in order until one gives a checksum."""
+    want = None
+    for url in [checksum_url] if isinstance(checksum_url, str) else checksum_url:
+        code, text = http_text(url)
+        want = expected_sha256(text, path.name) if code == 200 else None
+        if want:
+            break
     if not want:
         raise ChecksumError(f"couldn't get the official checksum for {path.name}")
     h = hashlib.sha256()
