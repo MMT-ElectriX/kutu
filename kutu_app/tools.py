@@ -7,6 +7,7 @@ on PATH can't be updated or trusted to have the right encoders); elsewhere PATH 
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -45,6 +46,40 @@ FFMPEG_VERSION_URL = "https://www.gyan.dev/ffmpeg/builds/release-version"
 # If GitHub doesn't have that version yet, it comes from gyan.dev as before.
 FFMPEG_GITHUB = "https://github.com/GyanD/codexffmpeg/releases/download/{v}/ffmpeg-{v}-essentials_build.zip"
 FFMPEG_SUM = "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-{v}-essentials_build.zip.sha256"
+# When gyan.dev doesn't answer at all (it was down for minutes in testing, failing two builds), the version and
+# the checksum come from GitHub's API for Gyan's release instead: GitHub computes a SHA-256 of every file
+# uploaded to a release. gyan.dev stays the first choice, as the independent source.
+FFMPEG_GITHUB_API = "https://api.github.com/repos/GyanD/codexffmpeg/releases/"
+_VERSION_RE = re.compile(r"[\w.\-]{1,40}")
+
+
+def _ffmpeg_github_release(version: Optional[str] = None) -> Optional[tuple[str, str]]:
+    """(version, sha256) of Gyan's essentials build on GitHub: that version, or the latest. None if unknown."""
+    code, text = http_text(FFMPEG_GITHUB_API + (f"tags/{version}" if version else "latest"))
+    if code != 200:
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    tag = str(data.get("tag_name") or "")
+    if not _VERSION_RE.fullmatch(tag) or (version and tag != version):
+        return None
+    want = f"ffmpeg-{tag}-essentials_build.zip"
+    for a in data.get("assets") or []:
+        digest = str(a.get("digest") or "")
+        if a.get("name") == want and re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest):
+            return tag, digest.split(":", 1)[1].lower()
+    return None
+
+
+def ffmpeg_latest() -> Optional[str]:
+    """The newest FFmpeg release version: gyan.dev's word, or GitHub's when gyan.dev doesn't answer."""
+    code, text = http_text(FFMPEG_VERSION_URL)
+    if code == 200 and _VERSION_RE.fullmatch(text.strip()):
+        return text.strip()
+    gh = _ffmpeg_github_release()
+    return gh[0] if gh else None
 
 
 def data_dir() -> Path:
@@ -161,9 +196,8 @@ class Tools:
                     cancelled: Callable[[], bool] = lambda: False, version: Optional[str] = None) -> Optional[str]:
         """FFmpeg + ffprobe into dest. Returns the version it got (None if gyan.dev didn't say)."""
         if version is None:
-            code, text = http_text(FFMPEG_VERSION_URL)
-            version = text.strip() if code == 200 else None
-        if version and not re.fullmatch(r"[\w.\-]{1,40}", version):
+            version = ffmpeg_latest()
+        if version and not _VERSION_RE.fullmatch(version):
             version = None
         members = SOURCES["ffmpeg"][1]
         with _tempdir(self.bin.parent) as tmp:
@@ -176,7 +210,8 @@ class Tools:
                 except Exception:
                     z = None  # not on GitHub (yet) or GitHub unreachable: gyan.dev below
                 if z:
-                    verify(z, [FFMPEG_SUM.format(v=version), CHECKSUMS["ffmpeg"]])
+                    gh = lambda: (_ffmpeg_github_release(version) or (None, None))[1]  # only asked if gyan.dev is silent
+                    verify(z, [FFMPEG_SUM.format(v=version), CHECKSUMS["ffmpeg"]], fallback=gh)
                     extract(z, members, dest)
                     return version
             z = Path(tmp) / SOURCES["ffmpeg"][0].rsplit("/", 1)[-1]
@@ -229,13 +264,12 @@ class Tools:
         if not full:
             return
         if self.managed(self.ffmpeg) and IS_WIN:
-            code, latest = http_text(FFMPEG_VERSION_URL)
+            latest = ffmpeg_latest() or ""
             vf = self.bin / "ffmpeg.version"
             sv = self.bin / "staged" / "ffmpeg.version"
             current = vf.read_text(encoding="utf-8").strip() if vf.exists() else ""
             waiting = sv.read_text(encoding="utf-8").strip() if sv.exists() else ""
-            latest = latest.strip()
-            if code == 200 and re.fullmatch(r"[\w.\-]{1,40}", latest) and latest not in (current, waiting):
+            if latest and latest not in (current, waiting):
                 on_msg("upd_ffmpeg", latest)
                 staged = self.bin / "staged"
                 shutil.rmtree(staged, ignore_errors=True)  # an older, never-applied staging
@@ -362,14 +396,17 @@ def expected_sha256(text: str, filename: str) -> Optional[str]:
     return hits[0][0] if len(hits) == 1 else None
 
 
-def verify(path: Path, checksum_url):
-    """checksum_url: one URL, or several to try in order until one gives a checksum."""
+def verify(path: Path, checksum_url, fallback: Optional[Callable[[], Optional[str]]] = None):
+    """checksum_url: one URL, or several to try in order until one gives a checksum. fallback: asked for the
+    expected SHA-256 only if none of them answered (a checksum that doesn't match never falls back)."""
     want = None
     for url in [checksum_url] if isinstance(checksum_url, str) else checksum_url:
         code, text = http_text(url)
         want = expected_sha256(text, path.name) if code == 200 else None
         if want:
             break
+    if not want and fallback:
+        want = (fallback() or "").lower() or None
     if not want:
         raise ChecksumError(f"couldn't get the official checksum for {path.name}")
     h = hashlib.sha256()

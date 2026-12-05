@@ -25,6 +25,15 @@ def load_fonts(assets: str):
         QFontDatabase.addApplicationFont(str(f))
 
 
+def use_clear_letters(app):
+    """Inter's capital I with small serifs (OpenType cv08), so I, l and 1 look different: "Illinois", "İptal".
+    Set on the app's font, it reaches every widget through the stylesheet, titles included."""
+    from PySide6.QtGui import QFont
+    f = QFont(app.font())
+    f.setFeature(QFont.Tag("cv08"), 1)
+    app.setFont(f)
+
+
 def dark_palette():
     """Qt's own default colours are light; anything Qt paints itself before our styles apply
     (snapshots, new windows for a frame) should be dark too."""

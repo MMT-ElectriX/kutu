@@ -25,7 +25,7 @@ from .history import History
 from . import ISSUES_URL, REPO_URL, SUPPORT_URL, __version__
 from . import updater
 from .i18n import META, STRINGS, Tr, languages
-from .style import build_qss, dark_palette, load_fonts
+from .style import build_qss, dark_palette, load_fonts, use_clear_letters
 from .tools import APPROX_MB, Tools, http_bytes, is_offline, short_version
 from .widgets import (
     ActivityPill, Responsive, ToastStack, Card, DropZone, ElidedLabel, FadeStack, FileList, HelpDot, SizeLimit, HistoryList, HistoryRow, MAX_FILES, PlaylistPicker, PrimaryButton, Toggle, field, LogDialog, Segmented, StatusPanel, Tile, asset, jpeg_thumb, muted,
@@ -2535,6 +2535,7 @@ class KutuWindow(QMainWindow):
     def _refresh_history(self):
         if hasattr(self, "hlist"):
             self.hlist.rebuild(self.history.entries, self.t, self.history.thumb_path, key=self._list_key())
+            self.clear_btn.setVisible(bool(self.history.entries))  # nothing to clear: no Clear
         for page in getattr(self, "sessions", {}):
             self._refresh_session(page)
 
@@ -3281,6 +3282,7 @@ def run():
     app.setPalette(dark_palette())
     app.setQuitOnLastWindowClosed(False)  # the tray keeps Kutu alive; closeEvent decides when to quit
     load_fonts(str(engine.asset_dir()))
+    use_clear_letters(app)
     app.setStyleSheet(build_qss(str(engine.asset_dir())))
     w = KutuWindow()
     app.commitDataRequest.connect(w._session_ending)

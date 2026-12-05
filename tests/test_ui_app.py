@@ -288,3 +288,30 @@ def test_setup_says_no_internet_plainly(window, pump):
     window._setup_failed(urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed")))
     assert window.setup_status.text() == window.t("err_network")
     assert "getaddrinfo" not in window.setup_status.text()
+
+
+def test_capital_i_is_told_apart_from_lowercase_l(window):
+    """Reported from Windows: in Inter, "I" and "l" are the same line. Kutu switches on the serifed I (cv08),
+    and every widget must get it, stylesheet titles included."""
+    from PySide6.QtWidgets import QLabel, QPushButton
+    widgets = window.findChildren(QLabel) + window.findChildren(QPushButton)
+    assert widgets
+    missing = [w.objectName() or type(w).__name__ for w in widgets
+               if "cv08" not in {bytes(t.toString()).decode() for t in w.font().featureTags()}]
+    assert not missing, f"no serifed I in: {sorted(set(missing))[:10]}"
+
+
+def test_clear_only_shows_when_there_is_something_to_clear(window, pump):
+    w = window
+    w.go(ui.PAGE_HOME)
+    w._refresh_history()
+    pump()
+    assert not w.history.entries and w.clear_btn.isHidden()
+    w.history.add(kind="convert", title="Forest walk", status="done")
+    w._refresh_history()
+    pump()
+    assert not w.clear_btn.isHidden()
+    w.history.clear()
+    w._refresh_history()
+    pump()
+    assert w.clear_btn.isHidden()

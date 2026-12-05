@@ -151,7 +151,7 @@ class _Net:
             on_pct(100.0)
 
         monkeypatch.setattr(T, "download", download)
-        monkeypatch.setattr(T, "verify", lambda path, urls: self.checked.append(urls))
+        monkeypatch.setattr(T, "verify", lambda path, urls, fallback=None: self.checked.append(urls))
         monkeypatch.setattr(T, "extract", lambda z, members, dest: self.extracted.append(dest))
 
 
@@ -230,3 +230,60 @@ def test_no_internet_is_told_apart():
     assert not T.is_offline(urllib.error.HTTPError("https://x", 404, "Not Found", {}, None))
     assert not T.is_offline(urllib.error.URLError(ssl.SSLCertVerificationError(1, "unable to get local issuer")))
     assert not T.is_offline(T.ChecksumError("mismatch"))
+
+
+
+def _gyan_down(monkeypatch, digest):
+    """gyan.dev answers nothing (503 for everything); GitHub's API knows release 9.1 and its SHA-256."""
+    import json
+    import urllib.error
+    api = {"tag_name": "9.1", "assets": [{"name": "ffmpeg-9.1-essentials_build.zip", "digest": "sha256:" + digest,
+                                          "browser_download_url": T.FFMPEG_GITHUB.format(v="9.1")}]}
+
+    def http_text(url, timeout=15):
+        if url.startswith(T.FFMPEG_GITHUB_API):
+            return 200, json.dumps(api)
+        return 503, "Service Unavailable"
+
+    got = []
+
+    def download(url, dest, on_pct, cancelled=lambda: False):
+        got.append(url)
+        dest.write_bytes(b"the real zip")
+        on_pct(100.0)
+
+    monkeypatch.setattr(T, "http_text", http_text)
+    monkeypatch.setattr(T, "download", download)
+    monkeypatch.setattr(T, "extract", lambda z, members, dest: None)
+    return got
+
+
+def test_ffmpeg_still_installs_while_gyan_dev_is_down(monkeypatch, tmp_path):
+    """Two builds failed while gyan.dev answered 503: version and checksum now come from GitHub's API then."""
+    import hashlib
+    got = _gyan_down(monkeypatch, hashlib.sha256(b"the real zip").hexdigest())
+    t = T.Tools()
+    t.bin = tmp_path / "bin"
+    t.bin.mkdir()
+    assert t._get_ffmpeg(t.bin, lambda p: None) == "9.1"
+    assert got == [T.FFMPEG_GITHUB.format(v="9.1")]
+
+
+def test_github_checksum_must_still_match(monkeypatch, tmp_path):
+    got = _gyan_down(monkeypatch, "0" * 64)
+    t = T.Tools()
+    t.bin = tmp_path / "bin"
+    t.bin.mkdir()
+    with pytest.raises(T.ChecksumError):
+        t._get_ffmpeg(t.bin, lambda p: None)
+
+
+def test_a_wrong_checksum_never_falls_back(monkeypatch, tmp_path):
+    """gyan.dev answered with a checksum that doesn't match: that's a failure, not a reason to ask GitHub."""
+    f = tmp_path / "ffmpeg-9.1-essentials_build.zip"
+    f.write_bytes(b"tampered")
+    asked = []
+    monkeypatch.setattr(T, "http_text", lambda url, timeout=15: (200, "0" * 64))
+    with pytest.raises(T.ChecksumError):
+        T.verify(f, ["https://gyan.dev/sum"], fallback=lambda: asked.append(1) or "x")
+    assert not asked

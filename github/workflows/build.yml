@@ -1,0 +1,110 @@
+# Tests and builds Kutu on Windows for every push and pull request.
+# Pushing a tag like v1.1.0 also makes a draft release with the installer and SHA256SUMS:
+# read it over on GitHub, write the notes, then click Publish. Nothing goes public on its own.
+#
+# Actions are pinned to exact commits (the comment says which version) so a changed action can't
+# change a release. Dependabot suggests updates for them.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      KUTU_BIN: ${{ github.workspace }}\helpers
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-build.txt
+
+      - name: Check the tag matches Kutu's version
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $v = python scripts/version_info.py --print
+          if ("${{ github.ref_name }}" -ne "v$v") {
+            Write-Error "The tag is ${{ github.ref_name }} but kutu_app/__init__.py says $v. Change one so they match."
+            exit 1
+          }
+
+      - name: Install Python packages
+        run: python -m pip install --disable-pip-version-check -r requirements-build.txt
+
+      - name: Download the helpers (yt-dlp, FFmpeg, Deno)
+        run: python scripts/get_helpers.py "${{ env.KUTU_BIN }}"
+
+      - name: Run the tests
+        run: python -m pytest -ra
+
+      - name: Install Inno Setup
+        run: choco install innosetup --version 6.7.1 --no-progress -y
+
+      - name: Build Kutu and the installer
+        run: python scripts/build.py --require-installer
+
+      - name: Keep the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Kutu-${{ github.sha }}
+          path: |
+            dist/Kutu-Setup.exe
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Kutu-${{ github.sha }}
+          path: dist
+
+      - name: Make a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > notes.md <<NOTES
+          ## What's new
+
+          (write this before publishing)
+
+          ## Install
+
+          **[Download Kutu-Setup.exe](https://github.com/${{ github.repository }}/releases/download/$TAG/Kutu-Setup.exe)** and run it. If you already have Kutu, it offers this update by itself.
+
+          Windows may say "Windows protected your PC" until Kutu's releases are signed: click **More info**, then **Run anyway**.
+
+          If Edge says Kutu-Setup.exe "isn't commonly downloaded", open your downloads (Ctrl+J), click ⋯, then **Keep** → **Show more** → **Keep anyway**.
+
+          Please read [Responsible use](https://github.com/${{ github.repository }}/blob/main/RESPONSIBLE_USE.md): only download what you have the right to.
+          NOTES
+          gh release create "$TAG" dist/Kutu-Setup.exe dist/SHA256SUMS \
+            --repo "${{ github.repository }}" --draft --verify-tag \
+            --title "Kutu ${TAG#v}" --notes-file notes.md

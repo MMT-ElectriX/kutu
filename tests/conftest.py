@@ -158,11 +158,12 @@ def kutu_home(tmp_path, monkeypatch) -> Path:
 def qapp():
     from PySide6.QtWidgets import QApplication
     from kutu_app import engine
-    from kutu_app.style import build_qss, dark_palette, load_fonts
+    from kutu_app.style import build_qss, dark_palette, load_fonts, use_clear_letters
     app = QApplication.instance() or QApplication([])
     app.setStyle("Fusion")
     app.setPalette(dark_palette())
     load_fonts(str(engine.asset_dir()))
+    use_clear_letters(app)  # same as the real app (ui.run), so text-fit measures the real letters
     app.setStyleSheet(build_qss(str(engine.asset_dir())))
     return app
 
