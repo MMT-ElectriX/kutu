@@ -57,3 +57,42 @@ def test_every_launch_goes_through_it(monkeypatch):
 
 def test_nothing_changes_outside_the_built_app():
     assert not winenv.needed() or getattr(sys, "frozen", False)
+
+
+BUNDLE = r"C:\Users\x\AppData\Local\Programs\Kutu\_internal"
+
+
+def test_path_loses_only_kutus_own_folders():
+    """Second Sandbox failure: PySide6's hook puts _internal\\PySide6 and _internal at the front of PATH."""
+    import os
+    sep = os.pathsep
+    path = sep.join([BUNDLE + r"\PySide6", BUNDLE, r"C:\Windows\system32", r"C:\Program Files\Git\cmd", r"C:\Windows"])
+    want = sep.join([r"C:\Windows\system32", r"C:\Program Files\Git\cmd", r"C:\Windows"])
+    if os.name == "nt":
+        assert winenv.clean_path(path, BUNDLE) == want
+        assert winenv.clean_path(path.upper(), BUNDLE) == want.upper()  # Windows paths ignore case
+    else:  # same logic with this system's separators
+        b = "/opt/Kutu/_internal"
+        p = sep.join([b + "/PySide6", b, "/usr/bin", "/opt/Kutu/_internal_other", "/bin"])
+        assert winenv.clean_path(p, b) == sep.join(["/usr/bin", "/opt/Kutu/_internal_other", "/bin"])
+
+
+def test_launches_get_a_clean_path(monkeypatch):
+    import os
+    b = os.path.abspath("bundle_dir")
+    monkeypatch.setattr(sys, "_MEIPASS", b, raising=False)
+    monkeypatch.setenv("PATH", os.pathsep.join([b, os.path.join(b, "PySide6"), "/usr/bin"]))
+    k = FakeKernel32(b)
+    with winenv.clean_dll_search(k):
+        assert os.environ["PATH"] == "/usr/bin", "a browser opened now would inherit Kutu's folder in PATH"
+    assert os.environ["PATH"].startswith(b), "Kutu itself keeps its PATH afterwards"
+    env = winenv.clean_env(dict(os.environ, PYTHONUTF8="1"))
+    assert env["PATH"] == "/usr/bin" and env["PYTHONUTF8"] == "1"
+
+
+def test_qt_folders_are_not_handed_on(monkeypatch):
+    import os
+    b = os.path.abspath("bundle_dir")
+    monkeypatch.setattr(sys, "_MEIPASS", b, raising=False)
+    env = winenv.clean_env({"PATH": "/usr/bin", "QT_PLUGIN_PATH": os.path.join(b, "PySide6", "plugins"), "HOME": "/h"})
+    assert "QT_PLUGIN_PATH" not in env and env["HOME"] == "/h"
