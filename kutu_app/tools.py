@@ -243,6 +243,15 @@ class Tools:
                 on_msg("upd_ffmpeg_staged", latest)
 
 
+def short_version(output: str) -> str:
+    """The plain version number from a helper's --version output, '' if there isn't one.
+    "ffmpeg version 9.1-essentials_build-www.gyan.dev Copyright..." -> "9.1"
+    "deno 2.5.6 (stable, release, x86_64-pc-windows-msvc)" -> "2.5.6";  "2026.11.23" -> "2026.11.23" """
+    first = (output or "").strip().splitlines()[0] if (output or "").strip() else ""
+    m = re.search(r"(?<![\w.])(\d+(?:\.\d+)+)", first)
+    return m.group(1) if m else ""
+
+
 # ---------------------------------------------------------------------- net helpers
 # Python's own certificate check only trusts what's already in Windows' certificate store. A fresh Windows
 # keeps that store nearly empty and fills it on demand, but only for programs that ask Windows to check

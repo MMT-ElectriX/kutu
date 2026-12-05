@@ -26,7 +26,7 @@ from . import ISSUES_URL, REPO_URL, SUPPORT_URL, __version__
 from . import updater
 from .i18n import META, STRINGS, Tr, languages
 from .style import build_qss, dark_palette, load_fonts
-from .tools import APPROX_MB, Tools, http_bytes
+from .tools import APPROX_MB, Tools, http_bytes, short_version
 from .widgets import (
     ActivityPill, Responsive, ToastStack, Card, DropZone, ElidedLabel, FadeStack, FileList, HelpDot, SizeLimit, HistoryList, HistoryRow, MAX_FILES, PlaylistPicker, PrimaryButton, Toggle, field, LogDialog, Segmented, StatusPanel, Tile, asset, jpeg_thumb, muted,
     pixmap_from_bytes, repolish, speak,
@@ -819,9 +819,8 @@ class KutuWindow(QMainWindow):
 
         lay, self.set_save_head = section()
         row = QHBoxLayout()
-        self.set_path = QLabel()
+        self.set_path = ElidedLabel(mode=Qt.ElideMiddle)  # a deep folder can't push the page wider than the window
         self.set_path.setObjectName("htitle")
-        self.set_path.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.set_change = QPushButton()
         self.set_change.setObjectName("secondary")
         self.set_change.setCursor(Qt.PointingHandCursor)
@@ -858,6 +857,7 @@ class KutuWindow(QMainWindow):
         lay, self.set_helpers_head = section()
         row = QHBoxLayout()
         self.set_versions = muted()
+        self.set_versions.setWordWrap(True)  # wraps on a narrow window instead of pushing the page wider
         self.set_versions.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.set_update_btn = QPushButton()
         self.set_update_btn.setObjectName("secondary")
@@ -1001,9 +1001,9 @@ class KutuWindow(QMainWindow):
                     continue
                 try:
                     txt = subprocess.run([path, *args], capture_output=True, text=True, timeout=15,
-                                         creationflags=engine.NO_WINDOW).stdout.strip().splitlines()[0]
-                    ver = txt.split("version ")[-1].split()[0] if "version" in txt else txt.split()[-1]
-                    out.append(f"{name} {ver}")
+                                         creationflags=engine.NO_WINDOW).stdout
+                    ver = short_version(txt)
+                    out.append(f"{name} {ver}" if ver else name)
                 except Exception:
                     out.append(name)
             return "   ·   ".join(out)

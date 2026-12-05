@@ -280,3 +280,29 @@ def _dedupe(problems: list[str]) -> list[str]:
             seen.add(key)
             out.append(p)
     return out
+
+
+def test_every_page_fits_the_narrowest_window(window, pump):
+    """Found in Windows Sandbox: Settings was cut off on the right in a smaller window. A page wider than the
+    window gets clipped (there's no sideways scrolling), so at Kutu's smallest width nothing may be wider,
+    in any language, even with long helper versions and a deep download folder."""
+    w = window
+    w.set_versions.setText("yt-dlp 2026.11.23   ·   FFmpeg 9.1   ·   Deno 2.5.6")
+    w.set_path.setText(r"C:\Users\Someone With A Long Name\OneDrive - Company Name Ltd\Belgeler\Videolar\Kutu indirmeleri")
+    w.resize(100, 600)  # Windows won't go below the window's own minimum
+    pump(5)
+    too_wide = []
+    for lang in STRINGS:
+        w.t = ui.Tr(lang)
+        w.retranslate()
+        for page in (ui.PAGE_SETUP, ui.PAGE_HOME, ui.PAGE_DOWNLOAD, ui.PAGE_CONVERT, ui.PAGE_SETTINGS):
+            w.go(page)
+            pump(2)
+            sa = w.stack.widget(page)
+            inner = sa.widget() if hasattr(sa, "widget") else sa
+            have = sa.viewport().width() if hasattr(sa, "viewport") else sa.width()
+            if inner.minimumSizeHint().width() > have:
+                too_wide.append(f"{lang} page {page}: needs {inner.minimumSizeHint().width()} px, has {have}")
+    w.t = ui.Tr("en")
+    w.retranslate()
+    assert not too_wide, "\n".join(too_wide)

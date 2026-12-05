@@ -267,7 +267,7 @@
   "support": "Поддержать Kutu",
   "about_title": "О ПРОГРАММЕ",
   "about_line": "Kutu {v} · бесплатно и с открытым кодом (MIT)",
-  "about_github": "Страница на GitHub",
+  "about_github": "GitHub",
   "about_report": "Сообщить о проблеме",
   "about_logs": "Папка журналов",
   "about_credits": "Сделано на yt-dlp, FFmpeg, Deno, Qt и шрифте Inter. Спасибо всем, кто их создаёт.",

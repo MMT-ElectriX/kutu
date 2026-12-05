@@ -175,3 +175,12 @@ def test_quitting_mid_setup_leaves_nothing_half_done(tmp_path):
     (t.bin / "ffprobe.exe.new").write_bytes(b"half")
     t.apply_staged()
     assert not (tmp_path / "dl-abc123").exists() and not (t.bin / "ffprobe.exe.new").exists()
+
+
+def test_helper_versions_read_cleanly():
+    """Settings showed 'FFmpeg 9.1-essentials_build-www.gyan.dev' and 'Deno x86_64-pc-windows-msvc)'."""
+    assert T.short_version("ffmpeg version 9.1-essentials_build-www.gyan.dev Copyright (c) 2000-2026") == "9.1"
+    assert T.short_version("deno 2.5.6 (stable, release, x86_64-pc-windows-msvc)\nv8 14.0\ntypescript 5.9") == "2.5.6"
+    assert T.short_version("2026.11.23\n") == "2026.11.23"
+    assert T.short_version("ffmpeg version N-118000-g1234abcd Copyright") == ""  # a nightly build: just the name
+    assert T.short_version("") == ""

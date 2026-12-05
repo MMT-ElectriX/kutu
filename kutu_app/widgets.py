@@ -99,9 +99,10 @@ def jpeg_thumb(data: bytes, w: int = 192, h: int = 108) -> Optional[bytes]:
 class ElidedLabel(QLabel):
     """Single line that ends in … when there's no room, instead of wrapping or pushing things off-screen."""
 
-    def __init__(self, text: str = ""):
+    def __init__(self, text: str = "", mode=Qt.ElideRight):
         super().__init__()
         self._full = ""
+        self._mode = mode
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         self.setMinimumWidth(40)
         self.setText(text)
@@ -120,7 +121,7 @@ class ElidedLabel(QLabel):
 
     def _apply(self):
         w = max(10, self.width())
-        QLabel.setText(self, self.fontMetrics().elidedText(self._full, Qt.ElideRight, w))
+        QLabel.setText(self, self.fontMetrics().elidedText(self._full, self._mode, w))
 
     def sizeHint(self):
         sh = super().sizeHint()
