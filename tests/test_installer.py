@@ -34,3 +34,27 @@ def test_version_placeholders():
 
 def test_script_is_utf8_with_bom():
     assert (DIR / "kutu.iss").read_bytes().startswith(b"\xef\xbb\xbf")
+
+
+def test_uninstall_never_wipes_the_whole_install_folder():
+    """With /DIR or 'winget install --location', {app} can be any folder; deleting all of it could take
+    someone's other files with it. Only Kutu's own subfolder and its runtime data folder are wiped."""
+    wiped = re.findall(r'^Type: filesandordirs; Name: "([^"]+)"', ISS.split("[UninstallDelete]")[1].split("[")[0], re.M)
+    assert "{app}" not in wiped and set(wiped) == {"{localappdata}\\Kutu", "{app}\\_internal"}
+
+
+def test_shortcuts_match_kutus_taskbar_id():
+    """Otherwise a pinned Kutu and the running Kutu show up as two taskbar icons."""
+    ui = (DIR.parent / "kutu_app" / "ui.py").read_text(encoding="utf-8")
+    app_id = re.search(r'SetCurrentProcessExplicitAppUserModelID\("([^"]+)"\)', ui).group(1)
+    icons = [l for l in ISS.split("[Icons]")[1].split("\n[")[0].splitlines() if l.startswith("Name:")]
+    assert len(icons) == 2 and all(f'AppUserModelID: "{app_id}"' in l for l in icons)
+
+
+def test_updates_dont_bring_back_a_deleted_desktop_shortcut():
+    desktop = next(l for l in ISS.splitlines() if l.startswith('Name: "{autodesktop}'))
+    assert "Check: not IsUpdate" in desktop
+
+
+def test_one_installer_at_a_time():
+    assert re.search(r"^SetupMutex=\w+", ISS, re.M)

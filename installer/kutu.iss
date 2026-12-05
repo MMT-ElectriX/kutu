@@ -43,6 +43,8 @@ OutputBaseFilename=Kutu-Setup
 Compression=lzma2/max
 SolidCompression=yes
 ShowLanguageDialog=auto
+; two installers at once (a double double-click) would fight over the same files
+SetupMutex=KutuSetupMutex
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"; LicenseFile: "responsible_use_en.txt"
@@ -104,8 +106,10 @@ Type: filesandordirs; Name: "{app}\_internal"
 Source: "..\dist\Kutu\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Kutu"; Filename: "{app}\Kutu.exe"
-Name: "{autodesktop}\Kutu"; Filename: "{app}\Kutu.exe"; Tasks: desktopicon
+; AppUserModelID must match the one Kutu gives itself (ui.run), or a pinned taskbar icon and the open window
+; show up as two separate icons. Kutu's own updates don't bring back a desktop shortcut someone deleted.
+Name: "{autoprograms}\Kutu"; Filename: "{app}\Kutu.exe"; AppUserModelID: "Kutu.MediaToolbox"
+Name: "{autodesktop}\Kutu"; Filename: "{app}\Kutu.exe"; AppUserModelID: "Kutu.MediaToolbox"; Tasks: desktopicon; Check: not IsUpdate
 
 [Registry]
 ; Kutu's settings live here; created empty so the uninstaller knows to remove it
@@ -119,7 +123,9 @@ Filename: "{app}\Kutu.exe"; Flags: nowait; Check: IsUpdate
 [UninstallDelete]
 ; everything Kutu created at runtime: helpers (yt-dlp, FFmpeg, Deno), history, thumbnails, logs, temp work
 Type: filesandordirs; Name: "{localappdata}\Kutu"
-Type: filesandordirs; Name: "{app}"
+; never the whole {app}: with /DIR or "winget install --location" it can be any folder (C:\Tools...), and
+; everything else in it would go too. The files Setup installed are removed anyway, then {app} if it's empty.
+Type: filesandordirs; Name: "{app}\_internal"
 
 [Code]
 function IsUpdate(): Boolean;

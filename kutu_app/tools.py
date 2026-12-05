@@ -187,6 +187,11 @@ class Tools:
         """Updates downloaded last time are swapped in at startup, before anything runs."""
         for old in self.bin.parent.glob("dl-*"):  # scratch folders a crash or a busy antivirus left behind
             shutil.rmtree(old, ignore_errors=True)
+        for half in self.bin.glob("*.new"):  # an unpacking cut short by quitting: the real file was never touched
+            try:
+                half.unlink()
+            except OSError:
+                pass
         staged = self.bin / "staged"
         if not staged.is_dir():
             return

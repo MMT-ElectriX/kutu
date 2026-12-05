@@ -162,3 +162,16 @@ def test_verify_tries_checksum_sources_in_order(monkeypatch, tmp_path):
     monkeypatch.setattr(T, "http_text", lambda url, timeout=15: (200, "0" * 64))
     with pytest.raises(T.ChecksumError):
         T.verify(f, ["https://a", "https://b"])
+
+
+def test_quitting_mid_setup_leaves_nothing_half_done(tmp_path):
+    """Quit while helpers download: next start cleans the leftovers, and a helper that wasn't finished
+    counts as missing (so the setup page asks for it again) instead of looking installed but broken."""
+    t = T.Tools()
+    t.bin = tmp_path / "bin"
+    t.bin.mkdir()
+    (tmp_path / "dl-abc123").mkdir()
+    (tmp_path / "dl-abc123" / "ffmpeg-9.1-essentials_build.zip.part").write_bytes(b"x")
+    (t.bin / "ffprobe.exe.new").write_bytes(b"half")
+    t.apply_staged()
+    assert not (tmp_path / "dl-abc123").exists() and not (t.bin / "ffprobe.exe.new").exists()
