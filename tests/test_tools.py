@@ -143,7 +143,8 @@ class _Net:
                             else (404, "") if url not in (sums or {}) else (200, sums[url]))
 
         def download(url, dest, on_pct, cancelled=lambda: False):
-            if "github.com" in url and not self.github_ok:
+            from urllib.parse import urlsplit
+            if urlsplit(url).hostname == "github.com" and not self.github_ok:
                 raise OSError("404")
             self.got.append(url)
             dest.write_bytes(b"zip")
