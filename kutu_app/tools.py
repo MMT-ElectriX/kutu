@@ -10,6 +10,7 @@ import hashlib
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -207,10 +208,50 @@ class Tools:
 
 
 # ---------------------------------------------------------------------- net helpers
+# Python's own certificate check only trusts what's already in Windows' certificate store. A fresh Windows
+# keeps that store nearly empty and fills it on demand, but only for programs that ask Windows to check
+# (browsers do, Python doesn't), so Kutu's first download failed on new PCs. truststore makes Python ask
+# Windows, like a browser; certifi's own list is the fallback if Windows still says no.
+_contexts: dict[str, Optional[ssl.SSLContext]] = {}
+
+
+def _context(kind: str) -> Optional[ssl.SSLContext]:
+    if kind not in _contexts:
+        ctx = None
+        try:
+            if kind == "system":
+                import truststore
+                ctx = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            else:
+                import certifi
+                ctx = ssl.create_default_context(cafile=certifi.where())
+        except Exception:
+            ctx = None
+        _contexts[kind] = ctx
+    return _contexts[kind]
+
+
+def _cert_error(e: BaseException) -> bool:
+    reason = getattr(e, "reason", e)
+    return isinstance(reason, ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY_FAILED" in str(e)
+
+
+def urlopen(url: str, timeout: int):
+    """urllib's urlopen with Kutu's user agent and the certificate checks above."""
+    req = urllib.request.Request(url, headers=UA)
+    first = _context("system")
+    try:
+        return urllib.request.urlopen(req, timeout=timeout, context=first)
+    except Exception as e:
+        backup = _context("bundled")
+        if not (_cert_error(e) and backup):
+            raise
+        return urllib.request.urlopen(req, timeout=timeout, context=backup)
+
 
 def http_text(url: str, timeout: int = 15) -> tuple[int, str]:
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        with urlopen(url, timeout) as r:
             return r.status, r.read().decode("utf-8", "replace")
     except Exception as e:
         return 0, str(e)
@@ -218,7 +259,7 @@ def http_text(url: str, timeout: int = 15) -> tuple[int, str]:
 
 def http_bytes(url: str, timeout: int = 15, limit: int = 5_000_000) -> Optional[bytes]:
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        with urlopen(url, timeout) as r:
             return r.read(limit)
     except Exception:
         return None
@@ -276,7 +317,7 @@ def kill_tree(proc: subprocess.Popen):
 def download(url: str, dest: Path, on_pct: Callable[[Optional[float]], None],
              cancelled: Callable[[], bool] = lambda: False):
     tmp = dest.with_suffix(dest.suffix + ".part")
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r, open(tmp, "wb") as f:
+    with urlopen(url, 30) as r, open(tmp, "wb") as f:
         total = int(r.headers.get("Content-Length") or 0)
         done = 0
         while True:

@@ -60,3 +60,42 @@ def test_downloads_can_start_before_ffmpeg_update(bin_dir):
     seen = []
     t.update(False, lambda k, d: seen.append(k), lambda: seen.append("ready"))
     assert seen == ["ready"]
+
+
+# ---------------------------------------------------------------- certificates on a fresh Windows
+def test_secure_connections_are_ready():
+    """Both certificate checks exist: Windows' own (truststore) and certifi's list as the fallback."""
+    import ssl
+    assert isinstance(T._context("system"), ssl.SSLContext)
+    assert isinstance(T._context("bundled"), ssl.SSLContext)
+
+
+def test_certificate_error_falls_back_to_the_bundled_list(monkeypatch):
+    """Reported from a fresh Windows Sandbox: 'CERTIFICATE_VERIFY_FAILED' on the first helper download."""
+    import ssl
+    import urllib.error
+    used = []
+
+    def fake_urlopen(req, timeout, context):
+        used.append(context)
+        if context is T._context("system"):
+            raise urllib.error.URLError(ssl.SSLCertVerificationError(1, "unable to get local issuer certificate"))
+        return "ok"
+
+    monkeypatch.setattr(T.urllib.request, "urlopen", fake_urlopen)
+    assert T.urlopen("https://example.com/x", 5) == "ok"
+    assert used == [T._context("system"), T._context("bundled")]
+
+
+def test_other_network_errors_are_not_retried(monkeypatch):
+    import urllib.error
+    calls = []
+
+    def fake_urlopen(req, timeout, context):
+        calls.append(context)
+        raise urllib.error.URLError(OSError("no internet"))
+
+    monkeypatch.setattr(T.urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(urllib.error.URLError):
+        T.urlopen("https://example.com/x", 5)
+    assert len(calls) == 1

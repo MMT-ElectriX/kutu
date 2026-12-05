@@ -67,6 +67,10 @@ INCLUDED IN KUTU
       GNU Lesser General Public License v3      https://www.qt.io  https://doc.qt.io/qtforpython-6/
   Pillow {version('pillow')}
       MIT-CMU License                           https://python-pillow.org
+  truststore {version('truststore')}
+      MIT License                               https://github.com/sethmlarson/truststore
+  certifi {version('certifi')}
+      Mozilla Public License 2.0                https://github.com/certifi/python-certifi
   Inter typeface
       SIL Open Font License 1.1                 https://rsms.me/inter/
 
@@ -96,6 +100,9 @@ https://doc.qt.io/qt-6/licenses-used-in-qt.html
         ("Qt, PySide6, Shiboken6: GNU Lesser General Public License v3", (LIC / "LGPL-3.0.txt").read_text(encoding="utf-8")),
         ("GNU General Public License v3 (the LGPL v3 builds on it)", (LIC / "GPL-3.0.txt").read_text(encoding="utf-8")),
         ("Pillow", dist_license("pillow") or "MIT-CMU License, see https://github.com/python-pillow/Pillow/blob/main/LICENSE"),
+        ("truststore", dist_license("truststore") or "MIT License, see https://github.com/sethmlarson/truststore/blob/main/LICENSE"),
+        ("certifi: Mozilla Public License 2.0 (unmodified; source at https://github.com/certifi/python-certifi)",
+         dist_license("certifi") or "Mozilla Public License 2.0, see https://mozilla.org/MPL/2.0/"),
         ("Inter typeface: SIL Open Font License 1.1", (ROOT / "assets" / "fonts" / "LICENSE-Inter.txt").read_text(encoding="utf-8")),
     ]
     body = "\n\n".join(f"{'#' * 72}\n# {title}\n{'#' * 72}\n\n{text.strip()}\n" for title, text in sections)

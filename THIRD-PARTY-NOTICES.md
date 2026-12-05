@@ -11,6 +11,8 @@ Every Kutu build includes a full `THIRD-PARTY-NOTICES.txt` next to `Kutu.exe` wi
 | Python | Python Software Foundation License | https://www.python.org |
 | Qt, through PySide6 and Shiboken6 | GNU LGPL v3 ([text](licenses/LGPL-3.0.txt), which builds on the [GPL v3](licenses/GPL-3.0.txt)) | https://www.qt.io |
 | Pillow | MIT-CMU License | https://python-pillow.org |
+| truststore | MIT License | https://github.com/sethmlarson/truststore |
+| certifi (unmodified) | Mozilla Public License 2.0 | https://github.com/certifi/python-certifi |
 | Inter typeface | SIL Open Font License 1.1 ([text](assets/fonts/LICENSE-Inter.txt)) | https://rsms.me/inter/ |
 
 Qt's libraries ship as separate files in Kutu's `_internal` folder, so you can replace them with your own build of the same versions, as the LGPL allows. Qt's source code is at https://code.qt.io, PySide6's at https://code.qt.io/cgit/pyside/pyside-setup.git/. Qt's own third-party components are listed at https://doc.qt.io/qt-6/licenses-used-in-qt.html.

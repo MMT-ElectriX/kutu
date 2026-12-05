@@ -55,6 +55,7 @@ def build_app():
     sep = ";" if os.name == "nt" else ":"
     run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed", "--name", "Kutu",
         "--icon", str(ROOT / "assets" / "kutu.ico"), "--add-data", f"{ROOT / 'assets'}{sep}assets",
+        "--hidden-import", "truststore._windows",  # imported only on Windows, so make sure it's packed
         "--version-file", str(version_file), "--workpath", str(WORK), "--specpath", str(WORK),
         "--distpath", str(DIST), str(ROOT / "kutu.pyw"))
     run(sys.executable, str(SCRIPTS / "notices.py"), str(DIST / "Kutu" / "THIRD-PARTY-NOTICES.txt"))
