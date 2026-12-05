@@ -10,7 +10,10 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    # text and pictures only: nothing to test or build (tags always build; GitHub ignores this list for them)
+    paths-ignore: ["**.md", "docs/**", "brand/**", "licenses/**"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**", "brand/**", "licenses/**"]
   workflow_dispatch:
 
 permissions:
@@ -100,6 +103,8 @@ jobs:
           **[Download Kutu-Setup.exe](https://github.com/${{ github.repository }}/releases/download/$TAG/Kutu-Setup.exe)** and run it. If you already have Kutu, it offers this update by itself.
 
           Windows may say "Windows protected your PC" until Kutu's releases are signed: click **More info**, then **Run anyway**.
+
+          If Edge says Kutu-Setup.exe "isn't commonly downloaded", open your downloads (Ctrl+J), click ⋯, then **Keep** → **Show more** → **Keep anyway**.
 
           Please read [Responsible use](https://github.com/${{ github.repository }}/blob/main/RESPONSIBLE_USE.md): only download what you have the right to.
           NOTES

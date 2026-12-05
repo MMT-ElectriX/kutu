@@ -179,3 +179,6 @@ def test_greeting_after_update(window, pump):
     assert any(__version__ in l.text() for t in w.toasts.visible() for l in t.findChildren(ui.QLabel))
     assert not w.settings.value("updated_from")
     assert not old.parent.exists(), "the downloaded installer isn't needed after the update"
+    note = w.toasts.visible()[0]
+    assert note.btn.icon().isNull(), "'What's new' opens the release notes: no folder icon"
+    assert note._seconds >= 20, "a once-per-update note stays long enough to read and click"

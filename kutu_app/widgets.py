@@ -512,14 +512,15 @@ class Toast(QFrame):
         self._anim.setDuration(220)
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
 
-    def fill(self, ok: bool, title: str, text: str, meta: str, button: str, seconds: int = 7):
+    def fill(self, ok: bool, title: str, text: str, meta: str, button: str, seconds: int = 7,
+             folder: bool = True):
         self.icon.setPixmap(QIcon(asset("check_circle.svg" if ok else "alert_circle.svg")).pixmap(22, 22))
         self.title.setText(title)
         self.text.setText(text)
         self.meta.setText(meta)
         self.meta.setVisible(bool(meta))
         self.btn.setText(button)
-        self.btn.setIcon(QIcon(asset("folder_dark.svg")) if ok else QIcon())
+        self.btn.setIcon(QIcon(asset("folder_dark.svg")) if ok and folder else QIcon())  # only "Show in folder"
         self.adjustSize()
         self._seconds = seconds
         self._timer.start(seconds * 1000)
@@ -561,10 +562,10 @@ class ToastStack(QObject):
         self.toasts: list[Toast] = []
 
     def push(self, ok: bool, title: str, text: str, meta: str, button: str, on_action: Callable,
-             page=None) -> Toast:
+             page=None, seconds: int = 7, folder: bool = True) -> Toast:
         t = Toast(self.host)
         t.page = page
-        t.fill(ok, title, text, meta, button)
+        t.fill(ok, title, text, meta, button, seconds=seconds, folder=folder)
         t.action.connect(on_action)
         t.closed.connect(lambda t=t: self._closed(t))
         self.toasts.insert(0, t)

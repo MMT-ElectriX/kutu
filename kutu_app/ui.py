@@ -2839,7 +2839,8 @@ class KutuWindow(QMainWindow):
             self.settings.remove("updated_from")
             notes = f"{REPO_URL}/releases/tag/v{__version__}"
             self.toasts.push(True, self.t("upd_app_done", v=__version__), "", "", self.t("upd_notes"),
-                             lambda: QDesktopServices.openUrl(QUrl(notes)))
+                             lambda: QDesktopServices.openUrl(QUrl(notes)),
+                             seconds=20, folder=False)  # once per update: time to read it; it opens a page
         elif before:
             self.settings.remove("updated_from")
 
