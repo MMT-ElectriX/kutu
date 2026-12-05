@@ -26,7 +26,7 @@ from . import ISSUES_URL, REPO_URL, SUPPORT_URL, __version__
 from . import updater
 from .i18n import META, STRINGS, Tr, languages
 from .style import build_qss, dark_palette, load_fonts
-from .tools import APPROX_MB, Tools, http_bytes, short_version
+from .tools import APPROX_MB, Tools, http_bytes, is_offline, short_version
 from .widgets import (
     ActivityPill, Responsive, ToastStack, Card, DropZone, ElidedLabel, FadeStack, FileList, HelpDot, SizeLimit, HistoryList, HistoryRow, MAX_FILES, PlaylistPicker, PrimaryButton, Toggle, field, LogDialog, Segmented, StatusPanel, Tile, asset, jpeg_thumb, muted,
     pixmap_from_bytes, repolish, speak,
@@ -2658,7 +2658,12 @@ class KutuWindow(QMainWindow):
         self._refresh_setup_rows()
         self.setup_btn.setText(self.t("setup_retry"))
         from .tools import ChecksumError
-        msg = self.t("setup_checksum") if isinstance(e, ChecksumError) else self.t("setup_failed", err=str(e)[:300])
+        if isinstance(e, ChecksumError):
+            msg = self.t("setup_checksum")
+        elif is_offline(e):  # "<urlopen error [Errno 11001] getaddrinfo failed>" means nothing to most people
+            msg = self.t("err_network")
+        else:
+            msg = self.t("setup_failed", err=str(e)[:300])
         self.setup_status.setText(msg)
         self.setup_status.setProperty("error", True)
         repolish(self.setup_status)

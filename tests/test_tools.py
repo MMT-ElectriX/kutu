@@ -184,3 +184,16 @@ def test_helper_versions_read_cleanly():
     assert T.short_version("2026.11.23\n") == "2026.11.23"
     assert T.short_version("ffmpeg version N-118000-g1234abcd Copyright") == ""  # a nightly build: just the name
     assert T.short_version("") == ""
+
+
+def test_no_internet_is_told_apart():
+    """Sandbox, network not up yet: '<urlopen error [Errno 11001] getaddrinfo failed>' should read as 'no internet'."""
+    import socket
+    import ssl
+    import urllib.error
+    assert T.is_offline(urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed")))
+    assert T.is_offline(urllib.error.URLError(TimeoutError("timed out")))
+    assert T.is_offline(ConnectionResetError("reset"))
+    assert not T.is_offline(urllib.error.HTTPError("https://x", 404, "Not Found", {}, None))
+    assert not T.is_offline(urllib.error.URLError(ssl.SSLCertVerificationError(1, "unable to get local issuer")))
+    assert not T.is_offline(T.ChecksumError("mismatch"))

@@ -280,3 +280,11 @@ def test_toggle_shows_its_real_state_after_a_quick_change(window, pump):
     t.snap()
     pump(0.4)                 # longer than the animation
     assert t.knob == 0.0 and not t.isChecked()
+
+
+def test_setup_says_no_internet_plainly(window, pump):
+    import socket
+    import urllib.error
+    window._setup_failed(urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed")))
+    assert window.setup_status.text() == window.t("err_network")
+    assert "getaddrinfo" not in window.setup_status.text()

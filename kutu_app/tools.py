@@ -14,6 +14,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -279,6 +280,17 @@ def _context(kind: str) -> Optional[ssl.SSLContext]:
 def _cert_error(e: BaseException) -> bool:
     reason = getattr(e, "reason", e)
     return isinstance(reason, ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY_FAILED" in str(e)
+
+
+def is_offline(e: BaseException) -> bool:
+    """No connection at all (no internet, DNS down, timed out), as opposed to a site that answered with an error
+    or a certificate that failed: those keep their own message, since 'check your internet' wouldn't help."""
+    import socket
+    if isinstance(e, urllib.error.HTTPError) or _cert_error(e):
+        return False
+    reason = getattr(e, "reason", e)
+    return isinstance(reason, (socket.gaierror, socket.timeout, TimeoutError, ConnectionError)) or (
+        isinstance(e, urllib.error.URLError) and isinstance(reason, OSError))
 
 
 def urlopen(url: str, timeout: int):
