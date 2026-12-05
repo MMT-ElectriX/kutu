@@ -64,7 +64,14 @@ Cutting and shrinking work here too, and you can change the speed from 0.5× to 
 
 Kutu runs on Windows 10 and 11 (64-bit).
 
-**A note on Windows warnings.** Until Kutu's releases are code signed, Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**. If Smart App Control is turned on, Windows blocks unsigned apps completely and there's no way past it. Signed releases are on the way, see the [code signing policy](#code-signing-policy).
+### If your browser or Windows stops you
+
+Kutu is new and its releases aren't code signed yet, so Microsoft doesn't recognize it. That's all these warnings mean: they show up for any new app that few people have downloaded so far.
+
+- **Edge says "Kutu-Setup.exe isn't commonly downloaded"** and leaves it unfinished. Open your downloads (Ctrl+J), point at the file and click **⋯**, then **Keep**. Click **Show more**, then **Keep anyway**.
+- **Chrome warns about the file.** Open your downloads (Ctrl+J) and choose **Keep**.
+- **Windows says "Windows protected your PC"** when you run it. Click **More info**, then **Run anyway**.
+- **Smart App Control is turned on.** It blocks unsigned apps completely and there's no way past it, sorry. Signed releases are on the way, see the [code signing policy](#code-signing-policy).
 
 ## Responsible use
 
@@ -79,6 +86,9 @@ Yes, completely. Every feature works without paying or signing up, and there's n
 
 **Is it safe?**
 The code is all here for anyone to read. Kutu doesn't track you and has no servers of its own. The tools it downloads come straight from their official sources, and Kutu refuses any file that doesn't match its published checksum. Kutu's own updates are checked the same way.
+
+**Why does Edge say Kutu-Setup.exe "isn't commonly downloaded"?**
+Edge and Windows trust a file once many people have downloaded it, and Kutu is new. It's not a sign that something was found in it. [Here's how to get past it](#if-your-browser-or-windows-stops-you); code signing will make it rarer.
 
 **Which sites work?**
 Every site [yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), which is over a thousand. If a site suddenly stops working, it usually changed something; Kutu updates yt-dlp by itself, and Settings has a **Check for updates** button if you don't want to wait.
