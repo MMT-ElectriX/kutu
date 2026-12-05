@@ -2830,6 +2830,10 @@ class KutuWindow(QMainWindow):
         if self.upd_state == "installing":  # an update started this very second: the note is for the next Kutu
             return
         before = self.settings.value("updated_from", "")
+        if before:  # the installer it downloaded (~32 MB) has done its job
+            import shutil
+            from .tools import data_dir
+            shutil.rmtree(data_dir() / "updates", ignore_errors=True)
         if before and before != __version__:
             self.settings.remove("updated_from")
             notes = f"{REPO_URL}/releases/tag/v{__version__}"

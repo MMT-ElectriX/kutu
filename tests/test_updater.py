@@ -168,9 +168,14 @@ def test_failed_download_offers_retry(with_release, monkeypatch, pump):
 
 
 def test_greeting_after_update(window, pump):
+    from kutu_app.tools import data_dir
     w = window
+    old = data_dir() / "updates" / "Kutu-Setup.exe"
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_bytes(b"x" * 1000)
     w.settings.setValue("updated_from", "0.9.0")
     w._greet_after_update()
     pump()
     assert any(__version__ in l.text() for t in w.toasts.visible() for l in t.findChildren(ui.QLabel))
     assert not w.settings.value("updated_from")
+    assert not old.parent.exists(), "the downloaded installer isn't needed after the update"
