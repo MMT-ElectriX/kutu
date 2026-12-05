@@ -87,18 +87,50 @@ def test_certificate_error_falls_back_to_the_bundled_list(monkeypatch):
     assert used == [T._context("system"), T._context("bundled")]
 
 
-def test_other_network_errors_are_not_retried(monkeypatch):
+def test_busy_server_gets_retried_quietly(monkeypatch):
+    """Sandbox: gyan.dev answered '503 Service Unavailable' once; trying again a moment later worked."""
     import urllib.error
     calls = []
 
     def fake_urlopen(req, timeout, context):
-        calls.append(context)
+        calls.append(1)
+        if len(calls) < 3:
+            raise urllib.error.HTTPError(req.full_url, 503, "Service Unavailable", {}, None)
+        return "ok"
+
+    monkeypatch.setattr(T.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(T.time, "sleep", lambda s: None)
+    assert T.urlopen("https://example.com/x", 5) == "ok" and len(calls) == 3
+
+
+def test_errors_that_wont_fix_themselves_are_not_retried(monkeypatch):
+    import urllib.error
+    calls = []
+
+    def fake_urlopen(req, timeout, context):
+        calls.append(1)
+        raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(T.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(T.time, "sleep", lambda s: None)
+    with pytest.raises(urllib.error.HTTPError):
+        T.urlopen("https://example.com/x", 5)
+    assert len(calls) == 1
+
+
+def test_no_connection_gives_up_after_three_tries(monkeypatch):
+    import urllib.error
+    calls = []
+
+    def fake_urlopen(req, timeout, context):
+        calls.append(1)
         raise urllib.error.URLError(OSError("no internet"))
 
     monkeypatch.setattr(T.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(T.time, "sleep", lambda s: None)
     with pytest.raises(urllib.error.URLError):
         T.urlopen("https://example.com/x", 5)
-    assert len(calls) == 1
+    assert len(calls) == 3
 
 
 # ---------------------------------------------------------------- where FFmpeg comes from

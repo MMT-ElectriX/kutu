@@ -13,6 +13,7 @@ import shutil
 import ssl
 import subprocess
 import sys
+import time
 import tempfile
 import urllib.error
 import urllib.request
@@ -293,8 +294,25 @@ def is_offline(e: BaseException) -> bool:
         isinstance(e, urllib.error.URLError) and isinstance(reason, OSError))
 
 
-def urlopen(url: str, timeout: int):
-    """urllib's urlopen with Kutu's user agent and the certificate checks above."""
+TRANSIENT = {429, 500, 502, 503, 504}  # "busy, try again": gyan.dev answered 503 in a Sandbox test
+
+
+def urlopen(url: str, timeout: int, tries: int = 3):
+    """urllib's urlopen with Kutu's user agent and the certificate checks above. A busy server or a dropped
+    connection gets two more tries a moment apart; anything else (404, a bad certificate) fails at once."""
+    for attempt in range(tries):
+        try:
+            return _urlopen_once(url, timeout)
+        except urllib.error.HTTPError as e:
+            if e.code not in TRANSIENT or attempt == tries - 1:
+                raise
+        except Exception as e:
+            if not is_offline(e) or attempt == tries - 1:
+                raise
+        time.sleep((1, 3)[min(attempt, 1)])
+
+
+def _urlopen_once(url: str, timeout: int):
     req = urllib.request.Request(url, headers=UA)
     first = _context("system")
     try:
