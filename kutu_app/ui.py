@@ -3253,6 +3253,8 @@ def run():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Kutu.MediaToolbox")
         except Exception:
             pass
+    from . import winenv
+    winenv.install()  # programs Kutu starts mustn't load (and lock) Kutu's own DLLs
     app = QApplication(sys.argv)
     sys.excepthook = lambda *exc: log_error("unhandled", exc)  # errors in event handlers: logged, app keeps going
     if already_running():
