@@ -16,7 +16,7 @@ def test_six_languages_each_with_responsible_use():
         f = DIR / lic
         assert f.read_bytes().startswith(b"\xef\xbb\xbf"), f"{lic} needs a UTF-8 BOM or Inno shows mojibake"
         text = f.read_text(encoding="utf-8-sig")
-        assert text.count("•") == 3 and "github.com/MMT-ElectriX/kutu/blob/main/LICENSE" in text, lic
+        assert text.count("•") == 3 and "github.com/MMT-Software/kutu/blob/main/LICENSE" in text, lic
 
 
 @pytest.mark.parametrize("key", ["KutuOpen", "SameVersion", "NewerVersion", "WizardLicense", "LicenseLabel", "LicenseLabel3"])

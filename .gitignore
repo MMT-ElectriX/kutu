@@ -9,3 +9,6 @@ kutu_crash.txt
 tests/.media/
 *.spec
 .pytest_cache/
+
+# WinGet manifests are submitted to microsoft/winget-pkgs, not kept here
+winget/

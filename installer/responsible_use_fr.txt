@@ -9,4 +9,4 @@ En installant Kutu, vous acceptez que :
 •  Vous êtes responsable de ce que vous téléchargez et de l'usage que vous en faites. Les auteurs de Kutu ne le sont pas.
 
 Kutu est open source sous licence MIT et n'est accompagné d'aucune garantie. Il est fourni « tel quel ».
-Licence complète : https://github.com/MMT-ElectriX/kutu/blob/main/LICENSE
+Licence complète : https://github.com/MMT-Software/kutu/blob/main/LICENSE

@@ -4,9 +4,9 @@
 
 <p align="center">A free app for Windows that downloads videos and audio from YouTube, Instagram, TikTok and over a thousand other sites. It can also download only parts of a video, shrink the file size to fit Discord or email, convert files and make GIFs.</p>
 
-<p align="center"><a href="https://github.com/MMT-ElectriX/kutu/releases/latest/download/Kutu-Setup.exe"><img src="docs/download-button.png" width="380" alt="Download Kutu for Windows"></a></p>
+<p align="center"><a href="https://github.com/MMT-Software/kutu/releases/latest/download/Kutu-Setup.exe"><img src="docs/download-button.png" width="380" alt="Download Kutu for Windows"></a></p>
 
-<p align="center">For Windows 10 and 11 · <a href="#install">How to install</a> · <a href="https://github.com/MMT-ElectriX/kutu/releases">All versions</a> · <a href="#support-kutu">Support Kutu</a></p>
+<p align="center">For Windows 10 and 11 · <a href="#install">How to install</a> · <a href="https://github.com/MMT-Software/kutu/releases">All versions</a> · <a href="#support-kutu">Support Kutu</a></p>
 
 ![Kutu's home screen: Download video, Download audio, Convert a file, and a list of recent jobs](docs/home.png)
 
@@ -58,7 +58,7 @@ Cutting and shrinking work here too, and you can change the speed from 0.5× to 
 
 ## Install
 
-1. [Download Kutu-Setup.exe](https://github.com/MMT-ElectriX/kutu/releases/latest/download/Kutu-Setup.exe). It's always the newest version.
+1. [Download Kutu-Setup.exe](https://github.com/MMT-Software/kutu/releases/latest/download/Kutu-Setup.exe). It's always the newest version.
 2. Run it. It doesn't need admin rights. Accept the Responsible use page, choose whether you want a desktop shortcut, and you're done.
 3. On first start, Kutu downloads its helpers (yt-dlp, FFmpeg and Deno, about 170 MB) from their official sources and checks each one against its published checksum.
 

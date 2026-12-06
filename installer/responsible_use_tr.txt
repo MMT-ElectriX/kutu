@@ -9,4 +9,4 @@ Kutu'yu kurarak şunları kabul edersin:
 •  Ne indirdiğinden ve onu nasıl kullandığından sen sorumlusun. Kutu'nun yapımcıları sorumlu değildir.
 
 Kutu, MIT Lisansı altında açık kaynaktır ve hiçbir garanti olmadan, "olduğu gibi" sunulur.
-Lisansın tamamı: https://github.com/MMT-ElectriX/kutu/blob/main/LICENSE
+Lisansın tamamı: https://github.com/MMT-Software/kutu/blob/main/LICENSE

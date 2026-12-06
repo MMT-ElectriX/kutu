@@ -15,12 +15,12 @@ def bump(v=__version__, i=1):
 
 
 def release_json(tag, assets=None, **kw):
-    base = "https://github.com/MMT-ElectriX/kutu/releases/download/" + tag
+    base = "https://github.com/MMT-Software/kutu/releases/download/" + tag
     if assets is None:
         name = "Kutu-Setup.exe"  # the same name every release, so /releases/latest/download/Kutu-Setup.exe always works
         assets = [{"name": name, "browser_download_url": f"{base}/{name}"},
                   {"name": "SHA256SUMS", "browser_download_url": f"{base}/SHA256SUMS"}]
-    return json.dumps({"tag_name": tag, "html_url": "https://github.com/MMT-ElectriX/kutu/releases/tag/" + tag,
+    return json.dumps({"tag_name": tag, "html_url": "https://github.com/MMT-Software/kutu/releases/tag/" + tag,
                        "assets": assets, **kw})
 
 
@@ -53,7 +53,7 @@ def test_nothing_to_offer(text, code):
 def test_installer_name_with_or_without_the_version():
     v = bump()
     for name in ("Kutu-Setup.exe", f"Kutu-Setup-{v}.exe"):
-        base = "https://github.com/MMT-ElectriX/kutu/releases/download/v" + v
+        base = "https://github.com/MMT-Software/kutu/releases/download/v" + v
         assets = [{"name": name, "browser_download_url": f"{base}/{name}"},
                   {"name": "SHA256SUMS", "browser_download_url": f"{base}/SHA256SUMS"}]
         rel = updater.latest_release(fetch(release_json("v" + v, assets)))

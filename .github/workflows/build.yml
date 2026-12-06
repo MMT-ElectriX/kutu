@@ -107,6 +107,8 @@ jobs:
           If Edge says Kutu-Setup.exe "isn't commonly downloaded", open your downloads (Ctrl+J), click ⋯, then **Keep** → **Show more** → **Keep anyway**.
 
           Please read [Responsible use](https://github.com/${{ github.repository }}/blob/main/RESPONSIBLE_USE.md): only download what you have the right to.
+
+          [Code signing policy](https://github.com/${{ github.repository }}#code-signing-policy) · [Privacy](https://github.com/${{ github.repository }}#privacy)
           NOTES
           gh release create "$TAG" dist/Kutu-Setup.exe dist/SHA256SUMS \
             --repo "${{ github.repository }}" --draft --verify-tag \
