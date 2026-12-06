@@ -138,13 +138,13 @@ Kutu is applying to the [SignPath Foundation](https://signpath.org)'s free code 
 
 Releases are built from the source code in this repository. See [Privacy](#privacy) for what Kutu connects to.
 
-## How Kutu was made (personal note)
+## Who made Kutu?
 
-I'm a content creator, not a programmer. I kept needing to download a clip, cut it, or squeeze a video under Discord's limit, and every tool I found was either covered in ads, hid basic things behind a paywall, or looked like it would give my PC a virus. So in 2025 I put together the first Kutu: a few scripts and the little window below.
+I'm a content creator, not a programmer. Ever since I started posting videos 10 years ago, I kept needing to download a clip, cut it, or get it under a size limit like Discord's 20 MB. Every tool I could find either had ads everywhere, put 1080p behind a paywall, or looked like it would give my PC ebola. So in 2025 I made the first Kutu, and here's how that turned out:
 
 ![The first Kutu from 2025: a small window with four buttons](docs/kutu_2025.png)
 
-In 2026 I rebuilt it from scratch with Claude, Anthropic's AI. Claude wrote the code. I decided what Kutu should be and what it shouldn't, tested every version on my own PC and kept sending back what felt wrong until it didn't. More than 150 automated tests check it before every release, and you can read all of it here.
+In 2026 I rebuilt it from scratch with Claude, Anthropic's AI. Claude wrote the code. I decided what Kutu should do, tested every version on my own PC and on a clean Windows install, and kept sending back whatever felt wrong. Over 150 automated tests run before every release, so you can rest easy. All of the code is here for you to read.
 
 ## Support Kutu
 
