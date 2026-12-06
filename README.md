@@ -6,7 +6,7 @@
 
 <p align="center"><a href="https://github.com/MMT-Software/kutu/releases/latest/download/Kutu-Setup.exe"><img src="docs/download-button.png" width="380" alt="Download Kutu for Windows"></a></p>
 
-<p align="center">For Windows 10 and 11 · <a href="#install">How to install</a> · <a href="https://github.com/MMT-Software/kutu/releases">All versions</a> · <a href="#support-kutu">Support Kutu</a></p>
+<p align="center">For Windows 10 and 11 · <a href="https://mmt-software.github.io/kutu/">Website</a> · <a href="#install">How to install</a> · <a href="https://github.com/MMT-Software/kutu/releases">All versions</a> · <a href="#support-kutu">Support Kutu</a></p>
 
 ![Kutu's home screen: Download video, Download audio, Convert a file, and a list of recent jobs](docs/home.png)
 
